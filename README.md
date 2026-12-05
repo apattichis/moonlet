@@ -27,9 +27,11 @@ When I write code myself, I feel the work. I struggle, it finally runs, and that
 
 When agents write it, all of that happens out of sight. I wait, I keep checking terminals, and by the end of the day I've shipped more than ever but it feels like I didn't do much.
 
-And the more agents I run, the worse it gets. Three tools, ten chats, all in different windows, and I keep switching to see who's stuck, and every switch breaks my focus. So I flipped it: I don't check on them, they call me.
+So I built Moonlet to bring that feeling back.
 
 ## What it does for me
+
+The more agents I run, the worse it gets. Three tools, ten chats, all in different windows, and I keep switching to see who's stuck, and every switch breaks my focus. So I flipped it: I don't check on them, they call me.
 
 Moonlet is a small orb in the corner of my screen. All my agents connect to it in a click, and every session becomes a little moon circling it, so one look tells me what's running, and I hear a soft chime when one finishes.
 
