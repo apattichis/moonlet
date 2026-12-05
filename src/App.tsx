@@ -19,7 +19,7 @@ import { answerButton, answeredIn, current, firstChat, followRing, type Hold, le
 import { followCore, isTauri, refreshPrices, toSession, usageOf, type CoreSession, type Live } from "./live";
 import { inQuietHours, isPaused, pauseNotifications, readPrefs, setPref, usePrefs, type Corner, type Prefs } from "./prefs";
 import { warmMascot } from "./mascot";
-import { readAlmost, STREAK_FROM, untilMidnight, useNudges } from "./nudges";
+import { STREAK_FROM, untilMidnight, useNudges } from "./nudges";
 import { useAutoUpdate } from "./updates";
 import { lookNow, useClaudeLimits } from "./limitsCheck";
 import { endedOn, questionFor } from "./asks";
@@ -823,7 +823,6 @@ export default function App() {
                 agentMsToday={state.agentMsToday}
                 streakDay={countsToday ? streak.current : 0}
                 risk={risk}
-                almost={readAlmost()}
                 onOpen={openProject}
                 onAnswer={answer}
                 onClear={clearChat}

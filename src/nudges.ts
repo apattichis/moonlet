@@ -180,16 +180,6 @@ export function candidates({ days, prefs, streak, list, usage, lows, now }: Cont
   return out;
 }
 
-/** A medal's next star when it's nearly there (85% of the way or more), in words for the panel. */
-export function almostThere(list: Medal[]): string | undefined {
-  const near = closest(list);
-  if (!near?.next || near.progress < 0.85) return undefined;
-  return `Almost ${TIER_NAMES[near.level].toLowerCase()} on ${near.name}: ${near.toNext}`;
-}
-
-/** The panel's hint, as the last look at your medals left it. */
-export const readAlmost = () => load().almost;
-
 /** Streak reminders: the first from this hour, the last chance from the next. */
 export const STREAK_FROM = 17;
 export const LAST_CHANCE_AT = 21;
@@ -311,8 +301,6 @@ export interface Ledger {
   medalCheckAt?: number;
   /** The streak reminders already given today: the first, and whether the last chance has gone too. */
   warned?: { day: string; last: boolean };
-  /** A medal star within reach, in words, for the panel ("Almost silver on Many worlds: 8 of 10 projects"). */
-  almost?: string;
 }
 
 const KEY = "moonlet.nudges";
@@ -502,7 +490,6 @@ export function step(prev: Ledger, k: Tick, days?: Days): Step {
   l.medalCheckAt = t;
   const streak = days.streakInfo();
   const list = medals(days, k.prefs, streak);
-  l.almost = almostThere(list);
 
   // A medal earned while the hub was closed: right away, whatever the spacing, within the day's cards.
   const keys = earnedKeys(list);

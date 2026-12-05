@@ -38,8 +38,6 @@ interface PanelProps {
   streakDay?: number;
   /** In the evening, before today counts: the streak at stake and the time left to keep it. */
   risk?: { day: number; left: string };
-  /** A medal star within reach, in words. */
-  almost?: string;
   /** You pulled a finished chat away. */
   onClear: (sessionId: string) => void;
   onHeight: (h: number) => void;
@@ -51,7 +49,7 @@ interface PanelProps {
   onSettings?: () => void;
 }
 
-export function Panel({ side, sessions, agents, usage, theme, now, doneToday, agentMsToday = 0, streakDay = 0, risk, almost, onOpen, onAnswer, onClear, onHeight, keyed, backs = {}, onSettings }: PanelProps) {
+export function Panel({ side, sessions, agents, usage, theme, now, doneToday, agentMsToday = 0, streakDay = 0, risk, onOpen, onAnswer, onClear, onHeight, keyed, backs = {}, onSettings }: PanelProps) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -103,11 +101,6 @@ export function Panel({ side, sessions, agents, usage, theme, now, doneToday, ag
             {sub}
           </Tip>
         </div>
-        {almost && (
-          <Tip className="p-almost" text={almost} whenCut>
-            {almost}
-          </Tip>
-        )}
       </div>
       <button className="gear" aria-label="Settings" title="Settings" onClick={onSettings}>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
