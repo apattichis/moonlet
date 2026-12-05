@@ -92,6 +92,8 @@ jobs:
         with:
           releaseId: ${{ needs.draft.outputs.id }}
           includeUpdaterJson: true
+          # Windows copies update from the .exe installer the README's button gives, not the .msi.
+          updaterJsonPreferNsis: true
           args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
 
       # The README's buttons download the latest installer by a name that never changes
