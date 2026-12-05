@@ -88,6 +88,8 @@ export function Flight({ days, list, range }: { days: Days; list: Day[]; range: 
     const ship = el.querySelector<SVGGElement>(".fl-ship")!, number = el.querySelector<HTMLElement>(".fl-n")!, dotsG = el.querySelector<SVGGElement>(".fl-dots")!;
     const lines = [...el.querySelectorAll<SVGPathElement>(".fl-lit path")], base = el.querySelector<SVGPathElement>(".fl-was")!, dotted = el.querySelector<SVGPathElement>(".fl-ahead")!;
     const flag = el.querySelector(".fl-flag.mine");
+    // The goals under the sky follow the flight as it plays: each one done as the moonlet passes it.
+    const goalItems = [...(el.parentElement?.querySelectorAll<HTMLLIElement>(".fl-goals li") ?? [])];
     /** Show this hour of the flight. */
     const show = (h: number, rest: boolean) => {
       const end = along(flight, h), p = pose(flight, h);
@@ -106,6 +108,12 @@ export function Flight({ days, list, range }: { days: Days; list: Day[]; range: 
       number.textContent = hoursText(where.h > 0 ? t.hours * (h / where.h) : t.hours);
       dotted.setAttribute("d", ahead(stage, end, flight));
       dotsG.style.opacity = rest ? "1" : "0";
+      goals({ flight, h }).forEach((g, i) => {
+        const li = goalItems[i];
+        if (!li) return;
+        li.className = g.state;
+        li.style.setProperty("--on", String(g.on));
+      });
     };
     if (played.current || still()) {
       played.current = true;
