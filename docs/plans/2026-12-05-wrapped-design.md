@@ -5,8 +5,8 @@ Agreed in conversation, 5 December 2026.
 ## What it is
 
 A Spotify Wrapped style story of your year with every agent Moonlet connects, inside the hub. On screen it's called
-your **recap** ("Your 2026 recap"), which says what it is and keeps clear of Spotify's own name. It opens on Tuesday
-15 December 2026, counts from 1 January to the day you open it, stays at the top of Overview until 15 January, and
+your **recap** ("Your 2026 recap"), which says what it is and keeps clear of Spotify's own name. It opens on Monday
+14 December 2026 at 10:30 (each computer's own clock), counts from 1 January to the day you open it, stays at the top of Overview until 15 January, and
 then lives in History as "Your 2026".
 
 Moonlet's own history starts the day you install it, so a Wrapped made only from it would be nearly empty for
@@ -60,7 +60,7 @@ Each rule scores how far past its threshold you are; the highest score of at lea
 
 ## How it shows up
 
-On 15 December (or the first day after it that Moonlet runs), at a calm moment (no agent working or waiting,
+On 14 December at 10:30 (or the first time after it that Moonlet runs), at a calm moment (no agent working or waiting,
 nothing full screen, not in quiet hours, you at the computer):
 
 1. The orb shows a Moonlet card, "Your 2026 is ready", with the cheering moonlet and one chime.
@@ -120,5 +120,5 @@ Counted once, however the agents store it:
   stripping, prompts that two sources both have, and the cache.
 - TypeScript: slide choice, personas and the constellation, on made-up years.
 - The browser preview opens Wrapped with a made-up year (`?page=wrapped`), for screenshots and marketing captures.
-  A date override (`moonlet.dev.today`, development builds only) tests 15 December.
+  A date override (`moonlet.dev.today`, development builds only) tests 14 December.
 - The desktop check runs on the isolated test copy (`MOONLET_TEST_DIR`), never on the real history.

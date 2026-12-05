@@ -132,8 +132,10 @@ describe("Wrapped's story", () => {
     expect(slide("card", f, { fmt: "post", hideNames: false })).toContain("f-post");
   });
 
-  it("opens on 15 December and leaves Overview on 15 January", () => {
-    expect(season(new Date(2026, 11, 14))).toMatchObject({ year: 2025, open: false });
+  it("opens on 14 December at 10:30 and leaves Overview on 15 January", () => {
+    expect(season(new Date(2026, 11, 13, 23, 59))).toMatchObject({ year: 2025, open: false });
+    expect(season(new Date(2026, 11, 14, 10, 29))).toMatchObject({ year: 2025, open: false });
+    expect(season(new Date(2026, 11, 14, 10, 30))).toMatchObject({ year: 2026, open: true });
     expect(season(new Date(2026, 11, 15))).toMatchObject({ year: 2026, open: true });
     expect(season(new Date(2027, 0, 15))).toMatchObject({ year: 2026, open: true });
     expect(season(new Date(2027, 0, 16))).toMatchObject({ year: 2026, open: false });

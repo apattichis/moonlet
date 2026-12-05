@@ -4,7 +4,7 @@ import { Html } from "../ui";
 import { stars } from "../viz";
 import { season, seenKey } from "./year";
 
-/** The way into your year: at the top of Overview from 15 December to 15 January, and in History after that. */
+/** The way into your year: at the top of Overview from 14 December to 15 January, and in History after that. */
 export function WrappedBanner({ where, onOpen }: { where: "overview" | "history"; onOpen: () => void }) {
   const s = season();
   if (!s.ready || (where === "overview" ? !s.open : s.open)) return null;
