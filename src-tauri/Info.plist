@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- What macOS shows when it asks: without it, it refuses without asking. -->
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Moonlet brings a chat's window and tab forward when you click it.</string>
+</dict>
+</plist>

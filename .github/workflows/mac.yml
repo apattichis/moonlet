@@ -1,0 +1,96 @@
+# Tries Moonlet on a Mac: the code tests, a real build, the app running with its real hooks, and pictures of the
+# screen. By hand only (Actions > Mac check > Run workflow), since Mac minutes count tenfold.
+name: Mac check
+
+on:
+  workflow_dispatch:
+    inputs:
+      where:
+        description: mac, or windows (the shortcut, with real key presses)
+        default: mac
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    if: inputs.where != 'windows'
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Code tests
+        run: |
+          npx tsc --noEmit -p .
+          npx vitest run
+          cd src-tauri && cargo test
+
+      - name: Build the app
+        run: pnpm tauri build --debug --bundles app
+
+      - name: Run it with its real hooks
+        run: bash .github/mac-check.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac
+          path: mac-out
+
+  windows:
+    if: inputs.where == 'windows'
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          cache-on-failure: true
+
+      - run: pnpm install --frozen-lockfile
+
+      # Among them, borrowing a console again and again as the installed app does: with no console and no standard
+      # handles of its own (a check that ran with piped output missed the tab bug of 5 December 2026).
+      - name: Code tests
+        run: |
+          cd src-tauri
+          cargo test
+
+      - name: Build the app
+        run: |
+          node .github/keys-config.mjs | Out-File -Encoding utf8NoBOM keys.conf.json
+          pnpm tauri build --debug --no-bundle --config keys.conf.json
+
+      - name: The shortcut, with real key presses
+        run: node .github/keys-check.mjs

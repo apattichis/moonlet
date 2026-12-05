@@ -1,0 +1,120 @@
+# Builds Moonlet for Windows, macOS and Linux on a version tag (v0.2.0), signs the installers for the updater, and
+# attaches them with latest.json to one draft release. Publishing the draft is what makes it the update every
+# copy of Moonlet sees. One-time setup: RELEASING.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  # One draft for every platform, made first, so the builds never race to create their own.
+  draft:
+    runs-on: ubuntu-latest
+    outputs:
+      id: ${{ steps.draft.outputs.id }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the updater key is in place
+        # A block, not a plain value: a colon and a space inside a plain value would start a new key and make the
+        # whole file invalid, which GitHub reports as a failed run on every push.
+        run: |
+          if ! grep -q '[^[:space:]]' src-tauri/updater.pub 2>/dev/null; then
+            echo "src-tauri/updater.pub is missing or empty. See RELEASING.md."
+            exit 1
+          fi
+
+      - id: draft
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { data } = await github.rest.repos.createRelease({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              tag_name: context.ref.replace("refs/tags/", ""),
+              name: `Moonlet ${context.ref.replace("refs/tags/", "")}`,
+              body: "What's new in this version.",
+              draft: true,
+            });
+            core.setOutput("id", data.id);
+
+  build:
+    needs: draft
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            args: ""
+          - platform: macos-latest
+            args: "--target universal-apple-darwin"
+          # The oldest one GitHub has: an app built on it runs on every newer Linux.
+          - platform: ubuntu-22.04
+            args: ""
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: What it's built with on Linux
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
+
+      - run: pnpm install --frozen-lockfile
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          releaseId: ${{ needs.draft.outputs.id }}
+          includeUpdaterJson: true
+          args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
+
+      # The README's buttons download the latest installer by a name that never changes
+      # (releases/latest/download/Moonlet-Windows-setup.exe): one more copy of each, beside the versioned ones.
+      - name: The installers again, under names that don't change
+        uses: actions/github-script@v7
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          RELEASE_ID: ${{ needs.draft.outputs.id }}
+        with:
+          script: |
+            const fs = require("fs");
+            const path = require("path");
+            const found = require(path.resolve(".github/installers.cjs"))(fs, path, "src-tauri/target", process.env.PLATFORM);
+            for (const { file, name } of found) {
+              const data = fs.readFileSync(file);
+              await github.rest.repos.uploadReleaseAsset({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                release_id: Number(process.env.RELEASE_ID),
+                name,
+                data,
+                headers: { "content-type": "application/octet-stream", "content-length": data.length },
+              });
+              core.info(`${name} from ${file}`);
+            }

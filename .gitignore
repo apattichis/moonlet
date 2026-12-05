@@ -1,0 +1,14 @@
+node_modules
+dist
+src-tauri/target
+src-tauri/gen/schemas
+*.log
+*.tsbuildinfo
+.DS_Store
+
+# Local tools
+.claude/
+.playwright-mcp/
+
+# Release signing keys never live in the repository (RELEASING.md); only updater.pub does.
+*.key

@@ -1,0 +1,108 @@
+/* History > Totals: the flight. The sky is dark in either look, like the one outside. */
+.tile.fl{padding:0}
+.fl-sky{position:relative;border-radius:20px 20px 0 0;overflow:hidden;color:#EFEFF1;background:radial-gradient(59% 90% at 88% 34%,#1b222f 0,rgba(16,18,24,0) 70%),linear-gradient(115deg,#0a0b10 0,#0c0e14 45%,#10131b 100%)}
+.fl-sky>svg{display:block;width:100%;height:auto;aspect-ratio:880/356}
+.fl-sky path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.fl-sky .fl-ahead{stroke:#fff;stroke-opacity:.3;stroke-width:1.6;stroke-dasharray:.1 7}
+.fl-was{stroke:#E9F0FF;stroke-width:2.4;stroke-opacity:.26}
+.fl-lit path{stroke:#E9F0FF;stroke-linecap:butt;transition:stroke-dasharray .6s cubic-bezier(.2,.8,.2,1)}
+.fl-sky.flying .fl-lit path{transition:none}
+.fl-lit,.fl-dots,.fl-part{transition:opacity .28s ease}
+.fl-dots{transition-duration:.5s}
+.fl-part{opacity:0}
+.fl-part path{stroke:#8FB4FF;stroke-linecap:butt}
+.picking .fl-lit{opacity:.12}
+.picking .fl-dots{opacity:.4!important}
+.fl-part.on{opacity:1}
+.fl-sky .fl-day{stroke:transparent;stroke-width:26;stroke-linecap:butt;pointer-events:stroke}
+.fl-ahead,.fl-was,.fl-lit,.fl-part,.fl-dots{pointer-events:none}
+.fl-flag path{pointer-events:none}
+.fl-sky .fl-flag path:last-child{fill:#3E73E6}
+.fl-flag g{transform-origin:0 0;transition:transform .5s cubic-bezier(.3,1.5,.5,1) .35s}
+.fl-flag.furled g{transform:scaleY(0);transition:none}
+
+/* Your moonlet: its face of the moment, and on the way down, legs and a flame. */
+.fl-ship{cursor:pointer}
+.fl-ship>circle{pointer-events:none}
+.fl-body image{opacity:0;transition:opacity .22s}
+.fl-ship[data-face=sleepy] .sleepy,.fl-ship[data-face=neutral] .neutral,.fl-ship[data-face=curious] .curious,.fl-ship[data-face=hello] .hello,.fl-ship[data-face=focused] .focused,.fl-ship[data-face=cheer] .cheer{opacity:1}
+.fl-lander{opacity:0;transform:translateY(-9px);transition:opacity .25s,transform .4s cubic-bezier(.3,1.3,.5,1)}
+.legs .fl-lander{opacity:1;transform:none}
+.fl-sky .fl-flame{fill:url(#fl-fire);opacity:0;transform-origin:0 30px;transition:opacity .2s}
+.burn .fl-flame{opacity:1}
+.flying .burn .fl-flame{animation:flFlame .12s linear infinite alternate}
+.fl-dust ellipse{fill:#dfe5f0;opacity:0}
+.fl-sky .fl-stars path{fill:#FFD98A;opacity:0}
+.touch .fl-dust ellipse{animation:flDust 1s cubic-bezier(.1,.7,.3,1) both}
+.touch .fl-body{animation:flHop .62s cubic-bezier(.3,.6,.4,1) .12s both}
+.touch .fl-stars path{animation:flStar .9s cubic-bezier(.1,.8,.3,1) calc(.2s + var(--d)) both}
+@keyframes flFlame{from{transform:scaleY(.8)}to{transform:scaleY(1.18)}}
+@keyframes flDust{from{opacity:.75;transform:none}to{opacity:0;transform:translateX(var(--dx)) scale(1.5,1.3)}}
+@keyframes flHop{0%{transform:none}14%{transform:translateY(2px)}45%{transform:translateY(-13px)}75%{transform:none}87%{transform:translateY(-3px)}100%{transform:none}}
+@keyframes flStar{0%{opacity:0;transform:scale(.2)}30%{opacity:1}100%{opacity:0;transform:translate(var(--x),var(--y)) scale(1.15) rotate(40deg)}}
+.fl-sky .fl-shine{stroke:#BFD2FF;stroke-width:7;stroke-opacity:.5;filter:url(#fl-blur)}
+.fl-part .fl-shine{stroke:#8FB4FF;stroke-width:9}
+
+.fl-say{position:absolute;left:24px;top:26px;pointer-events:none}
+.fl-big{font-size:46px;font-weight:620;font-stretch:125%;letter-spacing:-.02em;line-height:1}
+.fl-big small{margin-left:10px;font-size:19px;font-weight:560;font-stretch:112%;letter-spacing:-.005em}
+.fl-say p{margin:13px 0 0;font-size:14px;line-height:20px;color:#A7A7AE}
+.fl-say p b{color:#EFEFF1;font-weight:580}
+.fl-say>span{display:block;margin-top:5px;font-size:12.5px;line-height:18px;color:#7F808A}
+.fl-goal{position:absolute;transform:translateX(-50%);text-align:center;white-space:nowrap;font-size:12px;line-height:17px;color:#A7A7AE;pointer-events:none}
+.fl-goal b{display:block;color:#EFEFF1;font-weight:580}
+.fl-goal{transition:opacity .3s}
+.talks .fl-goal{opacity:0}
+/* The first landing's words, beside your moonlet. */
+.fl-words{position:absolute;width:0;height:0;pointer-events:none}
+.fl-words>div{position:absolute;right:30px;top:2px;width:258px;height:94px;padding:14px 0 0 20px;opacity:0;transform:scale(.8);transform-origin:100% 0;transition:opacity .2s,transform .2s;filter:drop-shadow(0 16px 22px rgba(0,0,0,.5))}
+.talks .fl-words>div{opacity:1;transform:none;transition:opacity .3s ease .55s,transform .55s cubic-bezier(.3,1.4,.5,1) .55s}
+.fl-words svg{position:absolute;left:0;top:0}
+.fl-sky .fl-words path{fill:url(#fl-bub);stroke:url(#fl-rim);stroke-width:1}
+.fl-words p,.fl-words small{position:relative}
+.fl-words p:first-of-type{text-indent:-.42em}
+.fl-words p{margin:0;font-size:14.5px;line-height:21px;font-weight:560;font-stretch:106%;letter-spacing:-.003em;color:#F4F6FB;white-space:pre}
+.fl-words small{display:block;margin-top:5px;font-size:11.5px;line-height:16px;color:#9AA1B0}
+.fl-words span,.fl-words small{opacity:0}
+.talks .fl-words span,.talks .fl-words small{opacity:1;transition:opacity .32s ease calc(.85s + var(--n) * .13s)}
+.fl-pick{position:absolute;right:26px;bottom:18px;text-align:right;font-size:12px;line-height:17px;color:#A7A7AE;pointer-events:none}
+.fl-pick b{display:block;font-size:13px;font-weight:580;color:#EFEFF1}
+
+/* What you're flying to: done, next and later. */
+.fl-goals{display:flex;align-items:center;gap:26px;padding:17px 24px 15px}
+.fl-goals ol{flex:1;display:flex;margin:0;padding:0;list-style:none}
+.fl-goals li{position:relative;flex:1;padding-top:18px;font-size:12px;line-height:17px;color:var(--text-3)}
+.fl-goals li::before{content:"";position:absolute;left:14px;right:4px;top:4px;height:2px;border-radius:1px;background:var(--track)}
+.fl-goals li::after{content:"";position:absolute;left:14px;right:4px;top:4px;height:2px;border-radius:1px;background:var(--text);opacity:.75;transform:scaleX(var(--on));transform-origin:left}
+.fl-goals li i{position:absolute;left:0;top:0;width:10px;height:10px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--hair-2)}
+.fl-goals li b{display:block;font-weight:540;color:var(--text-2)}
+.fl-goals li:last-child{flex:0 0 auto}
+.fl-goals li:last-child::before,.fl-goals li:last-child::after{display:none}
+.fl-goals .done i{background:var(--text);box-shadow:none}
+.fl-goals .done b{color:var(--text)}
+.fl-goals .next i{box-shadow:inset 0 0 0 3px var(--ion),0 0 0 4px color-mix(in srgb,var(--ion) 22%,transparent)}
+.fl-goals .next b{color:var(--text);font-weight:600}
+.fl-goals button{flex:none;height:30px;padding:0 13px;border:0;border-radius:999px;background:none;box-shadow:inset 0 0 0 1px var(--hair-2);font-size:12px;color:var(--text-2);transition:background .15s,color .15s}
+.fl-goals button:hover,.fl-goals button[aria-expanded=true]{background:var(--raise);color:var(--text)}
+.fl-goals button:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--ion)}
+.fl-how{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .32s cubic-bezier(.2,.8,.2,1),visibility 0s .32s}
+.fl-how.open{grid-template-rows:1fr;visibility:visible;transition-delay:0s}
+.fl-how ul{overflow:hidden;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 24px;margin:0;padding:0 24px;list-style:none;font-size:12px;line-height:17px;color:var(--text-2)}
+.fl-how li{padding:2px 0 18px}
+.fl-how li b{display:block;margin-bottom:3px;color:var(--text);font-weight:580}
+
+.fl-cols{display:grid;box-shadow:inset 0 1px 0 var(--hair)}
+.fl-cols>div{position:relative;min-width:0;padding:17px 18px 18px 24px;outline:none;transition:background .2s}
+.fl-cols>div+div{box-shadow:inset 1px 0 0 var(--hair)}
+.fl-cols>div.on{background:color-mix(in srgb,var(--ion) 9%,transparent)}
+.fl-cols>div:focus-visible{box-shadow:inset 0 0 0 2px var(--ion)}
+.fl-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:18px;color:var(--text-2);transition:color .2s}
+.fl-h{display:block;margin:6px 0 5px;font-size:21px;font-weight:600;font-stretch:122%;letter-spacing:-.01em;line-height:1}
+.fl-s{font-size:12px;line-height:16px;color:var(--text-3)}
+.fl-cols>div.on .fl-name{color:var(--text)}
+.fl-none{margin:0;padding:18px 24px 20px;font-size:13px;color:var(--text-3)}
+.fl-foot{display:flex;flex-wrap:wrap;gap:6px 22px;padding:14px 24px 16px;box-shadow:inset 0 1px 0 var(--hair);font-size:12.5px;line-height:18px;color:var(--text-2)}
+.fl-foot b{color:var(--text);font-weight:580}
+.fl-foot i{display:flex;flex-wrap:wrap;gap:6px 18px;margin-left:auto;font-style:normal}
+@media (max-width:1120px){.fl-foot i{width:100%;margin-left:0}}
+@media (max-width:900px){.fl-big{font-size:38px}.fl-big small{font-size:16px}.fl-say{left:24px;top:20px}.fl-say>span{display:none}}

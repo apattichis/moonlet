@@ -1,0 +1,57 @@
+# Tries Moonlet on Linux: the code tests, a real build with its installers, the app running with its real hooks, and
+# pictures of the screen. By hand only (Actions > Linux check > Run workflow).
+name: Linux check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          cache-on-failure: true
+
+      - name: What it's built with, and a desktop to run it on
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf xvfb xfwm4 dbus-x11 imagemagick x11-utils xdotool wmctrl tmux kitty xterm stalonetray x11-xserver-utils xbindkeys weston xwayland
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Code tests
+        run: |
+          npx tsc --noEmit -p .
+          npx vitest run
+          cd src-tauri && cargo test
+
+      - name: Build the app and its installers
+        run: pnpm tauri build --debug --bundles deb,appimage
+
+      - name: Run it with its real hooks
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- bash .github/linux-check.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux
+          path: linux-out

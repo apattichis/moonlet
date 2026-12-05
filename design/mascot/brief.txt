@@ -1,0 +1,17 @@
+Use your image generation tool to create ONE image and save it in the current folder as sheet.png. Do not write code, scripts or any other files.
+
+Context: Moonlet is a premium desktop app. A small dark glass orb sits in the corner of your screen and each of your AI coding agents circles it as a tiny moon, a "moonlet". The mascot is one of those moonlets: observant and smart, and it clearly shows how it feels. Think of a beautifully made device with real personality: emotional and alive, but never cartoonish, kawaii or babyish.
+
+The character, identical in every cell: a perfectly round moon in satin-matte porcelain, warm off-white, with a few soft shallow craters, lit by soft three-quarter studio light from the upper left. No mouth, no arms, legs, hands, cheeks, blush or accessories. Its face is only two eyes made of light shining out through slits in the porcelain, each with a bright core and a soft colored bloom. Emotion comes from three things together: the eye shape, the color of the eye light, and the tilt of the moon. Make every emotion unmistakable even when the image is shrunk to 48 pixels: bold eye shapes, each eye about a quarter of the moon's width, strongly different from one cell to the next.
+
+Layout: exactly 4 columns and 2 rows, 2048 x 1024 pixels, fully transparent background (PNG with alpha). The moon is the same size (about 60% of a cell) and centered in each 512 x 512 cell, with generous empty space. No text, letters, labels, grid lines, ground or cast shadows; nothing crosses into another cell.
+
+The eight emotions, top row left to right, then bottom row left to right:
+1. Calm: two level, rounded capsules, cool white-blue light (#BFD3FF core, #6E9CF5 bloom). Upright.
+2. Glad to see you: both eyes closed into strong, smiling upward arcs, warm white light with a soft gold bloom; the moon tilts about 12 degrees to the left, as if leaning in to greet you.
+3. Waking up: heavy, half-closed eyes with flat upper edges, soft golden light; a warm sunrise glow along the bottom edge of the moon.
+4. Delighted: big, bright, strongly arched smiling eyes, brilliant gold-white light, three crisp four-pointed glints of gold light around the upper right; upright and radiant.
+5. Proud: calm, half-closed contented arcs, warm amber-white light; a soft warm halo around the whole moon; tilted slightly back.
+6. Worried: wide, round, pleading eyes whose inner ends are raised and outer ends lowered, amber-orange light, a little dimmer; one small droplet of pale-blue light beside one eye; the moon tilts a few degrees to one side.
+7. Asleep: eyes closed as thin, gently downward-curving lines, very dim deep-blue light; two tiny faint crescent-shaped motes of blue light drifting up beside it.
+8. Curious: one eye a large bright circle, the other a smaller capsule, crisp cyan light; the moon tilts about 12 degrees to the right; one small four-pointed spark of cyan light above it.

@@ -1,0 +1,93 @@
+/* The tour after the welcome (Tour.tsx): one idea a step, its picture moving gently, the words rising in after it. */
+.tour .tr-in{max-width:560px}
+.tr-stage{position:relative;width:100%;height:232px;display:grid;place-items:center;margin-bottom:22px;animation:tr-in .6s cubic-bezier(.2,.8,.2,1) both}
+.tr-copy{min-height:104px}
+.tr-copy .wl-p .kbd{vertical-align:1px;margin:0 2px}
+.tr-rise{animation:tr-rise .55s cubic-bezier(.2,.8,.2,1) both}
+.tr-rise.d1{animation-delay:.08s}.tr-rise.d2{animation-delay:.16s}.tr-rise.d3{animation-delay:.24s}
+.tr-f{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:26px;width:100%}
+.tr-nav{justify-content:space-between;max-width:420px}
+.tr-dots{display:flex;gap:7px}
+.tr-dots i{width:6px;height:6px;border-radius:3px;background:var(--hair-2);transition:width .35s cubic-bezier(.2,.8,.2,1),background .35s}
+.tr-dots i.done{background:var(--text-3)}
+.tr-dots i.on{width:20px;background:var(--text)}
+@keyframes tr-in{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+@keyframes tr-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+/* 1. The orb and its three orbits, named. */
+.tr-orbit{position:relative;width:132px;height:132px;--line:var(--hair-2);--c1:var(--text)}
+.tr-orbit::before{content:"";position:absolute;inset:-70%;border-radius:50%;background:radial-gradient(closest-side,rgba(110,156,245,.2),transparent)}
+.tr-orbit .halo{inset:-26px}
+.tr-orbit{margin-top:-28px}
+.tr-tags{position:absolute;top:calc(100% + 34px);left:50%;transform:translateX(-50%);display:flex;gap:8px}
+.tr-tag{display:flex;align-items:center;gap:7px;white-space:nowrap;font-size:12.5px;font-weight:560;color:var(--text-2);padding:6px 11px 6px 8px;border-radius:999px;background:var(--raise);box-shadow:inset 0 0 0 1px var(--hair);animation:tr-rise .5s cubic-bezier(.2,.8,.2,1) both}
+.tr-tag img{width:15px;height:15px}
+.tr-tag:nth-child(1){animation-delay:.35s}.tr-tag:nth-child(2){animation-delay:.47s}.tr-tag:nth-child(3){animation-delay:.59s}
+
+/* 2. A card slides out of the orb. */
+.tr-ask{position:relative;width:340px;height:200px}
+.tr-mini{position:absolute;right:6px;top:0;width:64px;height:64px;border-radius:50%;box-shadow:0 0 0 0 rgba(245,165,36,.0);animation:tr-glow 2.6s ease-in-out .5s infinite}
+.tr-card{position:absolute;left:0;right:0;top:84px;padding:14px 16px;border-radius:16px;text-align:left;background:linear-gradient(180deg,var(--tile-a),var(--tile-b));box-shadow:inset 0 0 0 1px var(--hair-2),0 24px 50px -24px rgba(0,0,0,.7);animation:tr-slide .7s cubic-bezier(.2,.9,.25,1.15) .35s both}
+.tr-c-top{display:flex;align-items:center;gap:8px;font-size:14px}
+.tr-c-top img{width:16px;height:16px}
+.tr-c-top span{margin-left:auto;font-size:12.5px;color:var(--solar)}
+.tr-c-text{margin:8px 0 0 24px;font-size:13px;color:var(--text-2)}
+.tr-c-text code{font-size:12px;padding:2px 6px;border-radius:6px;background:var(--raise);color:var(--text)}
+.tr-c-act{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
+.tr-c-act i{font-style:normal;font-size:12.5px;font-weight:580;padding:6px 14px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--hair-2)}
+.tr-c-act i.on{color:#111215;background:linear-gradient(180deg,#F5F6F8,#DADDE2);box-shadow:none;animation:tr-press 2.6s ease-in-out 1.4s infinite}
+.light .tr-c-act i.on{color:#fff;background:linear-gradient(180deg,#2B2E36,#16181D)}
+@keyframes tr-slide{from{opacity:0;transform:translateY(-34px) scale(.92)}to{opacity:1;transform:none}}
+@keyframes tr-glow{0%,100%{box-shadow:0 0 0 0 rgba(245,165,36,0)}50%{box-shadow:0 0 34px 2px rgba(245,165,36,.32)}}
+@keyframes tr-press{0%,70%,100%{transform:none;filter:none}78%{transform:scale(.94);filter:brightness(.92)}}
+
+/* 3 and 4. Big key caps that press themselves, and what they reach. */
+.tr-keys{margin-bottom:22px}
+.tr-keys .kbd{gap:8px}
+.tr-keys .kbd kbd{font-size:17px;min-width:44px;height:44px;padding:0 14px;display:inline-grid;place-items:center;border-radius:11px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.3),inset 0 0 0 1px var(--hair-2),0 6px 16px -8px rgba(0,0,0,.6);animation:tr-key 2.4s ease-in-out .6s infinite}
+.tr-keys .kbd kbd:last-child{animation-name:tr-key-last}
+.tr-keys .kbd kbd .tick{font-size:1.7em;top:.3em}
+@keyframes tr-key{0%,8%,62%,100%{transform:none}14%,56%{transform:translateY(2px);box-shadow:inset 0 -1px 0 rgba(0,0,0,.3),inset 0 0 0 1px var(--hair-2)}}
+@keyframes tr-key-last{0%,16%,30%,100%{transform:none}20%,26%{transform:translateY(2px);box-shadow:inset 0 -1px 0 rgba(0,0,0,.3),inset 0 0 0 1px var(--hair-2)}}
+.tr-rows{display:flex;flex-direction:column;gap:6px;width:300px;margin:0 auto}
+.tr-rows span{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:560;padding:8px 12px;border-radius:11px;text-align:left;box-shadow:inset 0 0 0 1px var(--hair);animation:tr-ring 2.4s ease-in-out .6s infinite}
+.tr-rows span img{width:15px;height:15px}
+.tr-rows em{margin-left:auto;font-style:normal;font-size:12px;font-weight:500;color:var(--text-3)}
+.tr-rows span:first-child em{color:var(--solar)}
+.tr-rows span:nth-child(2){animation-name:tr-ring-2}
+.tr-rows span:nth-child(3){animation-name:none}
+@keyframes tr-ring{0%,10%,58%,100%{box-shadow:inset 0 0 0 1px var(--hair);background:none}16%,52%{box-shadow:inset 0 0 0 1.5px var(--ion);background:rgba(110,156,245,.08)}}
+@keyframes tr-ring-2{0%,52%,100%{box-shadow:inset 0 0 0 1px var(--hair);background:none}58%,92%{box-shadow:inset 0 0 0 1.5px var(--ion);background:rgba(110,156,245,.08)}}
+.tr-win{display:flex;width:330px;height:112px;margin:0 auto;border-radius:12px;overflow:hidden;text-align:left;background:linear-gradient(180deg,var(--tile-a),var(--tile-b));box-shadow:inset 0 0 0 1px var(--hair-2),0 24px 50px -26px rgba(0,0,0,.7)}
+.tr-side{width:122px;padding:9px 7px;display:flex;flex-direction:column;gap:1px;background:var(--side);box-shadow:inset -1px 0 0 var(--hair)}
+.tr-side span{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--text-2);padding:2px 6px;border-radius:6px;animation:tr-page 5s steps(1) infinite}
+.tr-side b{font-size:9.5px;font-weight:600;width:14px;height:14px;border-radius:4px;display:grid;place-items:center;box-shadow:inset 0 0 0 1px var(--hair-2);color:var(--text-3)}
+.tr-side span:nth-child(2){animation-delay:-4s}.tr-side span:nth-child(3){animation-delay:-3s}.tr-side span:nth-child(4){animation-delay:-2s}.tr-side span:nth-child(5){animation-delay:-1s}
+@keyframes tr-page{0%{background:var(--raise-2);color:var(--text)}20%,100%{background:none;color:var(--text-2)}}
+.tr-main{flex:1;padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.tr-main i{border-radius:7px;background:var(--raise);box-shadow:inset 0 0 0 1px var(--hair)}
+.tr-main i:first-child{grid-column:1/3}
+
+/* 4. Two chats cleared into moondust, one brought back (Tour.tsx ClearDemo): rows and a ring like the panel's. */
+.tr-clear{display:flex;align-items:center;gap:34px}
+.tr-list{position:relative;width:318px;text-align:left}
+.tr-place{height:46px;overflow:clip;overflow-clip-margin:14px;transition:height .2s cubic-bezier(.22,1,.36,1),opacity .24s}
+.tr-place.shut{height:0;transition:height .2s cubic-bezier(.22,1,.36,1) .07s,opacity .16s}
+.quiet .tr-place,.quiet .tr-ring{transition:height .5s cubic-bezier(.22,1,.36,1),opacity .5s,transform .5s cubic-bezier(.22,1,.36,1)}
+.quiet .tr-place.shut{opacity:0}
+.tr-row{height:40px;display:flex;align-items:center;gap:10px;padding:0 12px;border-radius:11px;background:linear-gradient(180deg,var(--tile-a),var(--tile-b));box-shadow:inset 0 0 0 1px var(--hair)}
+.tr-row img{width:15px;height:15px;flex:0 0 15px}
+.tr-r-main{flex:1;min-width:0;display:flex;align-items:baseline;gap:8px;white-space:nowrap;overflow:hidden}
+.tr-row .r-proj{font-size:13px;font-weight:600;color:var(--text)}
+.tr-row .r-sum{font-size:12px;color:var(--text-3);overflow:hidden;text-overflow:ellipsis}
+.tr-row .r-time{font-size:11.5px;color:var(--text-3)}
+.tr-row .r-time.tr-done{color:var(--lichen)}
+.tr-ring{position:absolute;left:-3px;top:-3px;width:calc(100% + 6px);height:46px;border-radius:13px;box-shadow:0 0 0 1.5px var(--ion),0 0 18px -2px rgba(110,156,245,.45);pointer-events:none;z-index:1;transition:transform .3s cubic-bezier(.22,1,.36,1)}
+.tr-pair{display:flex;flex-direction:column;gap:22px}
+.tr-pair .tr-keys{margin:0;display:flex;flex-direction:column;align-items:center;gap:8px}
+.tr-pair small{font-size:11.5px;color:var(--text-3);transition:color .2s}
+.tr-pair .tr-keys .kbd kbd{min-width:38px;height:38px;font-size:15px;padding:0 12px;animation:none;transition:transform .09s,box-shadow .09s,background .2s}
+.tr-pair .held .kbd kbd:first-child,.tr-pair .tap .kbd kbd:last-child{transform:translateY(2px);background:var(--raise-2);box-shadow:inset 0 -1px 0 rgba(0,0,0,.3),inset 0 0 0 1.5px var(--ion),0 0 14px -4px rgba(110,156,245,.6)}
+.tr-pair .held small{color:var(--text)}
+
+@media (prefers-reduced-motion:reduce){.tour *{animation:none!important}}

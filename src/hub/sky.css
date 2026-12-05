@@ -1,0 +1,42 @@
+/* Your days as stars: one for every day with work, bigger and brighter the more there is. They light once, then rest; a hover flares. */
+.sky{position:relative}
+.sky-g{display:grid;grid-template-columns:34px repeat(var(--weeks),minmax(0,1fr));gap:0 2px}
+.sky-d,.sky-w{display:grid;grid-template-rows:20px repeat(7,30px);min-width:0}
+.sky-d span,.sky-w>span:first-child{font-size:11px;line-height:20px;color:var(--text-3);white-space:nowrap}
+.sky-d span:not(:first-child){line-height:30px}
+.sky-w>span:first-child{width:0;overflow:visible}
+.sky-w>span:first-child{transform:translateX(6px)}
+.st-cell{position:relative;display:grid;place-items:center;min-width:0}
+.st-cell i{width:4px;height:4px;border-radius:50%;background:var(--text-3);opacity:.34}
+.st-cell i.ahead{opacity:.1}
+.st-cell i.ice{width:12px;height:12px;background:none;opacity:1;box-shadow:inset 0 0 0 1.75px #9cd3ff,0 0 5px rgba(156,211,255,.35)}
+.light .st-cell i.ice{box-shadow:inset 0 0 0 1.75px #4f9fe0}
+.star{position:relative;display:block;width:var(--s);height:var(--s);border-radius:50%;transition:transform .28s cubic-bezier(.3,1.5,.5,1);animation:ignite .75s cubic-bezier(.25,1.2,.4,1) var(--d,0ms) backwards}
+.star.still{animation:none}
+.star b{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 40% 36%,#fff var(--core),var(--c1) calc(var(--core) + 20%),var(--c2) 68%,var(--c3) 100%);box-shadow:0 0 var(--g1) var(--gl),0 0 var(--g2) calc(var(--g1)*.25) var(--gl2)}
+/* Flames around it: rays that only show as it flares. */
+.star::before{content:"";position:absolute;inset:-85%;border-radius:50%;background:repeating-conic-gradient(from 8deg,var(--gl) 0 5deg,transparent 9deg 18deg,var(--gl2) 22deg 25deg,transparent 30deg 40deg);-webkit-mask:radial-gradient(circle,transparent 34%,#000 37%,transparent 68%);mask:radial-gradient(circle,transparent 34%,#000 37%,transparent 68%);opacity:0;transform:scale(.55) rotate(-25deg);transition:opacity .25s,transform .6s cubic-bezier(.2,.8,.2,1)}
+.star::after{content:"";position:absolute;inset:-70%;border-radius:50%;background:radial-gradient(circle,var(--gl) 0,transparent 66%);opacity:var(--halo);transition:opacity .25s}
+.sky-g .st-cell:hover{z-index:3}
+.sky-g .st-cell:hover .star{transform:scale(1.5)}
+.sky-g .st-cell:hover .star::before{opacity:.95;transform:scale(1) rotate(20deg)}
+.sky-g .st-cell:hover .star::after{opacity:1}
+@keyframes ignite{0%{opacity:0;transform:scale(.1);filter:brightness(1)}45%{opacity:1;transform:scale(1.55);filter:brightness(2.2)}100%{transform:scale(1);filter:brightness(1)}}
+/* One color, so it reads at a glance: the more hours, the bigger and brighter. */
+.star.h1{--s:9px;--core:0%;--c1:#4c6fb4;--c2:#34528f;--c3:#22386a;--gl:rgba(76,111,180,.3);--gl2:rgba(52,82,143,.16);--g1:2px;--g2:5px;--halo:.06}
+.star.h2{--s:12px;--core:0%;--c1:#6f9ae6;--c2:#4a77cf;--c3:#2f529c;--gl:rgba(92,138,226,.42);--gl2:rgba(64,104,190,.24);--g1:4px;--g2:9px;--halo:.14}
+.star.h3{--s:15px;--core:2%;--c1:#a9ccff;--c2:#6e9cf5;--c3:#3f6bc8;--gl:rgba(110,156,245,.58);--gl2:rgba(80,126,222,.34);--g1:7px;--g2:14px;--halo:.24}
+.star.h4{--s:18px;--core:12%;--c1:#dcebff;--c2:#93bcff;--c3:#4f83ea;--gl:rgba(132,178,255,.74);--gl2:rgba(92,142,245,.44);--g1:10px;--g2:20px;--halo:.36}
+.star.h5{--s:21px;--core:34%;--c1:#f3f8ff;--c2:#bcd7ff;--c3:#5f97ff;--gl:rgba(166,202,255,.95);--gl2:rgba(96,152,255,.6);--g1:14px;--g2:28px;--halo:.55}
+/* On white, more is deeper. */
+.light .star.h1{--c1:#dbe7fd;--c2:#c5d8fa;--c3:#adc6f3;--gl:rgba(150,182,240,.25);--gl2:rgba(150,182,240,.12)}
+.light .star.h2{--c1:#bdd3fb;--c2:#97b8f6;--c3:#7a9fea;--gl:rgba(122,160,238,.32);--gl2:rgba(122,160,238,.18)}
+.light .star.h3{--c1:#9dbdfa;--c2:#6b95f2;--c3:#4a78e0;--gl:rgba(96,140,240,.42);--gl2:rgba(96,140,240,.24)}
+.light .star.h4{--core:0%;--c1:#7ea6fa;--c2:#4176ee;--c3:#2a59d2;--gl:rgba(66,116,240,.5);--gl2:rgba(66,116,240,.28)}
+.light .star.h5{--core:0%;--c1:#6a98ff;--c2:#1f57e8;--c3:#123db4;--gl:rgba(40,96,240,.62);--gl2:rgba(40,96,240,.36)}
+.st-cell.today::after{content:"";position:absolute;width:27px;height:27px;border-radius:50%;box-shadow:0 0 0 1.5px var(--ion);opacity:.75;pointer-events:none}
+.sky-k{display:flex;justify-content:flex-end;align-items:center;gap:13px;margin-top:14px;font-size:11.5px;color:var(--text-3)}
+.sky-k .st-cell{width:19px;height:22px}
+@media (prefers-reduced-motion:reduce){.star{animation:none}.star,.star::before{transition:none}}
+.sky-k em{display:inline-flex;align-items:center;gap:7px;margin-right:8px;font-style:normal}
+.sky-k em .st-cell{width:14px}

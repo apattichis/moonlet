@@ -1,0 +1,50 @@
+[package]
+name = "moonlet"
+version = "0.1.0"
+description = "A tiny always-on-top orb that shows what your coding agents are doing"
+authors = ["Moonlet contributors"]
+license = "MIT"
+repository = "https://github.com/apattichis/moonlet"
+edition = "2024"
+rust-version = "1.90"
+
+[lib]
+name = "moonlet_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.7.6", features = [] }
+
+[dependencies]
+# preserve_order: when Moonlet edits an agent's settings file, the user's keys keep their order.
+serde_json = { version = "1.0", features = ["preserve_order"] }
+serde = { version = "1.0", features = ["derive"] }
+log = "0.4"
+tauri = { version = "2.12.7", features = ["tray-icon", "macos-private-api"] }
+tauri-plugin-log = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-global-shortcut = "2"
+chrono = "0.4"
+dirs = "7"
+getrandom = "0.3"
+tauri-plugin-updater = "2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The same ones Tauri brings: which parts of the orb's window catch clicks, and the desktop's windows, keys and idle time.
+gtk = "0.18"
+raw-window-handle = "0.6"
+x11rb = { version = "0.13", features = ["screensaver"] }
+
+[target.'cfg(windows)'.dependencies]
+# The same one Tauri brings: to ask Windows Terminal for its tabs.
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Variant", "Win32_UI_Accessibility"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse"] }
+
+[profile.release]
+# Small, fast binary for an app that runs all day.
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

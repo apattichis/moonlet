@@ -1,0 +1,78 @@
+/* Insights as stories: the moonlet, a headline, a drawing. They go round once, then nothing moves until you click. */
+.stories{cursor:pointer;padding:20px 24px 24px;content-visibility:visible!important}
+.stories.one{cursor:default}
+.st-bars{display:flex;gap:6px}
+.st-bars button{flex:1;height:16px;padding:0 0;border:0;background:none;cursor:pointer;appearance:none;display:grid;align-items:center;border-radius:6px}
+.st-bars button:focus-visible{outline:2px solid var(--ion);outline-offset:1px}
+.st-bars button::before,.st-bars i{content:"";grid-area:1/1;height:3px;border-radius:2px}
+.st-bars button::before{background:var(--track);transition:background .2s}
+.st-bars button:hover::before{background:var(--hair-2)}
+.st-bars i{background:var(--text);transform:scaleX(0);transform-origin:left;opacity:.86}
+.st-bars .past i,.st-bars .on i{transform:none}
+.touring .st-bars .on i{animation:stFill 8s linear}
+.stories.held .st-bars i,.stories:hover .st-bars i,.stories:has(:focus-visible) .st-bars i{animation-play-state:paused}
+/* Never from nothing: you can always tell which one you are on, paused or not. */
+@keyframes stFill{from{transform:scaleX(.12)}to{transform:none}}
+/* The moon's own edge is on the tile's edge; its picture has room around it for sparkles. */
+.st-in{display:grid;grid-template-columns:108px minmax(0,1fr) 124px;align-items:center;gap:24px;min-height:150px;margin:12px 58px 0 0}
+.one .st-in{margin-right:0}
+.st-moon{position:relative;width:128px;height:128px;margin-left:-20px;padding:0;border:0;background:none;cursor:pointer;appearance:none;filter:drop-shadow(0 12px 18px rgba(0,0,0,.32));animation:stGlide .6s cubic-bezier(.22,1,.36,1) both}
+.light .st-moon{filter:drop-shadow(0 10px 16px rgba(16,24,40,.2))}
+.st-moon span,.st-moon img{position:absolute;inset:0;width:100%;height:100%}
+/* Spelled out: the build drops an `animation` that has no name yet. */
+.st-moon img{animation-duration:.26s;animation-timing-function:ease;animation-delay:.42s;animation-fill-mode:both}
+.st-moon .shut{animation-name:stOut}
+.st-moon .open{animation-name:stIn}
+.st-moon span{animation-duration:.66s;animation-timing-function:cubic-bezier(.3,1.4,.5,1);animation-delay:.6s;animation-fill-mode:both}
+.st-moon [data-mood=hello]{animation-name:stHop}
+.st-moon [data-mood=cheer]{animation-name:stPop}
+.st-moon [data-mood=curious]{animation-name:stTilt}
+.st-moon [data-mood=worried]{animation-name:stWobble}
+.st-moon [data-mood=neutral]{animation-name:stNod}
+@keyframes stGlide{from{opacity:0;transform:translateX(-18px) rotate(-14deg)}}
+@keyframes stOut{to{opacity:0}}
+@keyframes stIn{from{opacity:0}}
+@keyframes stHop{30%{transform:translateY(-10px) rotate(-5deg)}60%{transform:none}80%{transform:translateY(-3px)}}
+@keyframes stPop{35%{transform:scale(1.12) rotate(-4deg)}65%{transform:scale(.97) rotate(1deg)}}
+@keyframes stTilt{40%{transform:rotate(12deg)}70%{transform:rotate(-2deg)}}
+@keyframes stWobble{20%{transform:rotate(-7deg)}45%{transform:rotate(5deg)}70%{transform:rotate(-3deg)}}
+@keyframes stNod{40%{transform:translateY(4px)}70%{transform:translateY(-1px)}}
+/* Every story's words start at the same height. */
+.st-t{min-height:138px;animation:stUp .5s cubic-bezier(.22,1,.36,1) .08s both}
+.st-k{font-size:12.5px;color:var(--text-3)}
+.st-h{margin-top:5px;font-size:21px;line-height:26px;font-weight:620;font-stretch:112%;letter-spacing:-.012em}
+.st-s{margin-top:6px;font-size:13.5px;line-height:20px;color:var(--text-2);max-width:52ch}
+.st-t .btn{margin-top:12px}
+.st-art{display:grid;place-items:center;animation:stUp .5s cubic-bezier(.22,1,.36,1) .16s both}
+@keyframes stUp{from{opacity:0;transform:translateY(8px)}}
+.st-next{position:absolute;right:24px;bottom:calc(24px + 75px - 17px);width:34px;height:34px;padding:0;border:0;border-radius:50%;background:none;color:var(--text-2);box-shadow:inset 0 0 0 1px var(--hair-2);cursor:pointer;appearance:none;display:grid;place-items:center;transition:color .2s,background .2s,transform .25s cubic-bezier(.3,1.4,.5,1)}
+.stories:hover .st-next{color:var(--text);background:var(--raise);transform:translateX(3px)}
+.st-next:focus-visible{outline:2px solid var(--ion);outline-offset:2px}
+/* The drawings. */
+.sa{overflow:visible;display:block}
+.sa-track{fill:none;stroke:var(--track)}
+.sa-track.thin{stroke:var(--hair-2)}
+.sa-draw{fill:none;stroke-linecap:round;animation:stDraw .9s cubic-bezier(.3,0,.1,1) calc(.2s + var(--d,0s)) both}
+@keyframes stDraw{from{stroke-dasharray:0 100;opacity:0}}
+.sa-draw.gold{stroke:#FFD27A}.sa-draw.gold.low{stroke:#FFC861;opacity:.5}.sa-draw.ember{stroke:var(--ember)}.sa-draw.ion{stroke:var(--ion)}
+.light .sa-draw.gold{stroke:#E79A1C}
+.sa-draw.gold.low{animation-name:stDrawLow}
+@keyframes stDrawLow{from{stroke-dasharray:0 100;opacity:0}}
+.sa-pop{transform-box:fill-box;transform-origin:center;animation:stPopIn .5s cubic-bezier(.3,1.5,.5,1) calc(.1s + var(--d,0s)) both}
+@keyframes stPopIn{from{opacity:0;transform:scale(0)}}
+.sa-line{fill:none;stroke:var(--ion);stroke-opacity:.38;stroke-width:1.5;stroke-dasharray:100 100;animation:stDraw .9s ease .15s both}
+.sa-star{fill:#8fb4fa;filter:drop-shadow(0 0 4px rgba(110,156,245,.7))}
+.sa-now{fill:#f3f8ff;filter:drop-shadow(0 0 6px rgba(150,190,255,.95))}
+.sa-off{fill:var(--text-3);opacity:.5}
+.light .sa-star{fill:#6b95f2;filter:none}.light .sa-now{fill:#1f57e8;filter:none}
+.sa-n{font-size:25px;font-weight:660;text-anchor:middle;dominant-baseline:central;fill:#fff}
+.sa-n.small{font-size:17px}
+.sa-p1{stop-color:#fff}.sa-p2{stop-color:#E6EAF2}.sa-p3{stop-color:#97a1b3}
+.sa-d1{stop-color:#4d525f}.sa-d2{stop-color:#1f2229}.sa-d3{stop-color:#0b0c0f}
+.light .sa-p1{stop-color:#8fb0fb}.light .sa-p2{stop-color:#4a78e0}.light .sa-p3{stop-color:#274fb0}
+.sa-medal{position:relative;display:grid;place-items:center;width:124px;height:124px}
+.sa-medal>:first-child{display:grid}
+.sa-medal svg{display:block}
+.sa-medal .sa{position:absolute;inset:0}
+@media (max-width:900px){.st-in{grid-template-columns:108px minmax(0,1fr)}.st-art{display:none}}
+@media (prefers-reduced-motion:reduce){.st-moon,.st-moon span,.st-moon img,.st-t,.st-art,.sa-draw,.sa-pop,.sa-line,.st-bars i{animation:none!important}.st-moon .shut{opacity:0}.st-next{transition:none}}
