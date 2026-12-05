@@ -18,7 +18,7 @@ Moonlet updates itself from GitHub Releases. Each release carries the installers
    Copy-Item "$env:USERPROFILE\.tauri\moonlet.key.pub" src-tauri\updater.pub
    ```
 
-   Commit `src-tauri/updater.pub`. It's public by design. A build without it has no updater, and Settings says updates arrive with the first public release.
+   Commit `src-tauri/updater.pub`, and put the same text in `src-tauri/tauri.release.conf.json` as `plugins.updater.pubkey` (the release build signs the update files against it). It's public by design. A build without it has no updater, and Settings says updates arrive with the first public release.
 
 3. **Give the release workflow the private key.** In the repository's Settings > Secrets and variables > Actions, add:
 
@@ -27,10 +27,9 @@ Moonlet updates itself from GitHub Releases. Each release carries the installers
 
 4. **Release from the public repository.** The updater downloads `https://github.com/apattichis/moonlet/releases/latest/download/latest.json` without signing in, and the README's download links point at the same releases. To move them, change `ENDPOINT` in `src-tauri/src/update.rs`, the endpoint in `src-tauri/tauri.conf.json`, `REPO` in `src/links.ts` and the links in the README.
 
-5. **The repository's page.** In Settings, the description, the topics and the social preview:
+5. **The repository's page.** In Settings, the description and the social preview:
 
-   - Description: `A small orb in the corner of your screen that shows what your coding agents are doing. Claude Code, Codex and Grok Build.`
-   - Topics: `claude-code`, `codex`, `grok`, `ai-agents`, `coding-agents`, `developer-tools`, `desktop-app`, `tauri`, `rust`, `react`, `windows`, `macos`, `linux`
+   - Description: `A small orb in the corner of your screen that shows what your coding agents are doing.`
    - Social preview: `design/campaign/github-social.png` (1280 x 640)
 
 ## Signing for macOS and Windows
