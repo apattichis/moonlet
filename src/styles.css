@@ -697,7 +697,8 @@ body[data-wallpaper="light"] .stage {
 .shell {
   position: absolute;
   z-index: 1;
-  overflow: hidden;
+  /* Clip, not hidden: hidden can still be scrolled by a focus, which would lift the whole panel off its orb. */
+  overflow: clip;
   background: linear-gradient(180deg, var(--panel-a), var(--panel-b));
 }
 .shell.open {

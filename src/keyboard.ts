@@ -108,8 +108,9 @@ export function refuse(row: HTMLElement) {
 }
 
 export function select(row: HTMLElement | undefined) {
+  // Nothing in the panel scrolls: the panel grows to fit. Bringing a row into view would scroll it anyway, while it
+  // opens or when the orb's light hangs below a short one, and leave everything sitting too high.
   row?.focus({ preventScroll: true });
-  row?.scrollIntoView({ block: "nearest" });
   placeRing();
 }
 
