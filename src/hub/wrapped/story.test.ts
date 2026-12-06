@@ -115,7 +115,7 @@ describe("Wrapped's story", () => {
     expect(html).toContain("commit and push");
     expect(html).not.toContain("yes go ahead");
     expect(html).toContain("Your other go-tos");
-    expect(slide("card", f, { fmt: "story", hideNames: false })).toContain("Prompt I sent most");
+    expect(slide("card", f, { fmt: "story", hideNames: false })).toContain("My most-sent prompt");
     const t = slide("type", f, { fmt: "story", hideNames: false });
     expect(t).toContain("Why you");
     expect(f.persona.why.length).toBeGreaterThan(0);
