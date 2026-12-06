@@ -444,22 +444,18 @@ export function card(f: Facts, look: Look) {
   const left = look.hideNames
     ? `<div class="wc-col"><div class="wc-k">Top models</div>${f.models.map((m, i) => `<div class="wc-li"><span>${i + 1}</span>${esc(m.name)}</div>`).join("")}</div>`
     : `<div class="wc-col"><div class="wc-k">Top projects</div>${f.projects.slice(0, post ? 3 : 5).map((p, i) => `<div class="wc-li"><span>${i + 1}</span>${esc(p.name)}</div>`).join("")}</div>`;
-  const right = `<div class="wc-col"><div class="wc-k">My crew</div>${f.agents.map((x) => `<div class="wc-li"><i style="background:${AGENT_COLOR[x.id]}"></i>${esc(AGENT_NAMES[x.id])}<em>${pct(x.share)}</em></div>`).join("")}</div>`;
+  const right = `<div class="wc-col"><div class="wc-k">My agents</div>${f.agents.map((x) => `<div class="wc-li"><i style="background:${AGENT_COLOR[x.id]}"></i>${esc(AGENT_NAMES[x.id])}<em>${pct(x.share)}</em></div>`).join("")}</div>`;
   const go = f.goTos[0];
   const facts = [
-    f.models[0] ? `<div class="wc-fact"><span>Top model</span><b>${esc(f.models[0].name)}</b></div>` : "",
-    `<div class="wc-fact"><span>I'm a</span><b>${esc(f.persona.name)}</b></div>`,
-    go
-      ? `<div class="wc-fact"><span>My go-to prompt</span><b>&ldquo;${esc(go.text)}&rdquo; &times;${go.count.toLocaleString("en-US")}</b></div>`
-      : f.typed.prompts >= 20
-        ? `<div class="wc-fact"><span>I said</span><b>please ${f.typed.please.toLocaleString("en-US")} &middot; wtf ${f.typed.wtf.toLocaleString("en-US")}</b></div>`
-        : "",
+    f.longest >= 0.5 ? `<div class="wc-fact"><span>Longest an agent ran alone</span><b>${esc(hoursText(f.longest))}</b></div>` : "",
+    `<div class="wc-fact"><span>My type</span><b>${esc(f.persona.name)}</b></div>`,
+    go ? `<div class="wc-fact"><span>Prompt I sent most</span><b>&ldquo;${esc(go.text)}&rdquo; &times;${go.count.toLocaleString("en-US")}</b></div>` : "",
   ].join("");
   const step = (k: number) => `wr-a" style="--d:${f2(0.15 + k * 0.12)}s`;
-  return `<div class="card f-${look.fmt} wr wr-card${post ? " wc-post" : ""}">${stars(post ? 18 : 30, post ? 40 : 30)}
-    <div class="wc-sky ${step(0)}">${skyRing(f, post ? 92 : 128, false, false)}</div>
-    <div class="wc-head ${step(1)}"><div class="wc-t">My ${f.year} with AI agents</div><div class="wc-range">${esc(shortDate(f.covers.from))} to ${esc(shortDate(f.to))}</div></div>
-    <div class="wc-stats ${step(2)}">${stat(String(f.activeDays), "days")}${stat(h, "agent hours")}${stat(shortBig(f.words), "words they wrote")}${f.value >= 1 ? stat(dollars(f.value), "worth at API prices") : ""}</div>
+  return `<div class="card f-${look.fmt} wr wr-card${post ? " wc-post" : ""}">${post ? "" : stars(30, 30)}
+    <div class="wc-sky ${step(0)}">${skyRing(f, post ? 80 : 128, false, false)}</div>
+    <div class="wc-head ${step(1)}"><div class="wc-t">My ${f.year}<br>with AI agents</div><div class="wc-range">${esc(shortDate(f.covers.from))} to ${esc(shortDate(f.to))}</div></div>
+    <div class="wc-stats ${step(2)}">${stat(String(f.activeDays), "active days")}${stat(h, "hours of agent work")}${stat(shortBig(f.words), "words written by AI")}${f.value >= 1 ? stat(dollars(f.value), "worth at API prices") : ""}</div>
     <div class="wc-cols ${step(3)}">${left}${right}</div>
     <div class="wc-facts ${step(4)}">${facts}</div>
     <div class="wc-foot ${step(5)}"><span class="cd-mark">${mark(13)}moonlet</span><span>${SITE}</span></div></div>`;

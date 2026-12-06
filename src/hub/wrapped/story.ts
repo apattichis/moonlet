@@ -137,6 +137,13 @@ const ABOUT: Record<PersonaId, string> = {
 
 /** Your type: each rule scores how far past its threshold you are, the highest of at least 1 wins (under all of them,
  *  The Builder), and the ones close behind are the types you're also a bit of. */
+/** Replies anyone sends, like "yes", "go ahead" or "please continue": they say nothing about the work. */
+const FILLER = new Set(
+  "yes yeah yep yup y ok okay k sure go ahead on do it that this the and so now continue proceed next done update fix please thanks thank you thx ty good great nice cool perfect fine right correct exactly keep going again try more looks look lgtm wtf why what hmm ah oh no nope stop wait".split(" "),
+);
+/** A prompt with at least one word of its own. */
+export const says = (text: string) => text.toLowerCase().split(/[^a-z0-9']+/).filter(Boolean).some((w) => !FILLER.has(w));
+
 export function persona(f: Omit<Facts, "persona">, hideNames: boolean): Persona {
   const total = sum(f.byHour) || 1;
   const night = (f.byHour[22] + f.byHour[23] + f.byHour[0] + f.byHour[1] + f.byHour[2] + f.byHour[3]) / total;
@@ -226,7 +233,7 @@ export function facts(y: Year, hideNames = false): Facts {
     novels: (output * WORDS) / NOVEL_WORDS,
     value: sum(days.map((d) => sum(Object.values(d.cost) as number[]))),
     typed: y.words,
-    goTos: y.goTos ?? [],
+    goTos: (y.goTos ?? []).filter((g) => says(g.text)),
     sky: days.map((d) => ({ date: d.date, day: dayOfYear(d.date), hours: dayMs(d) / H })),
     moonletSince: y.moonletSince,
     maxParallel: Math.max(0, ...days.map((d) => d.maxParallel)),

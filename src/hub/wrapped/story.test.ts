@@ -109,11 +109,13 @@ describe("Wrapped's story", () => {
   });
 
   it("leads the words with your go-to prompt, and explains your type", () => {
-    const f = facts(year(days(12, 2), { goTos: [{ text: "yes go ahead", count: 27 }, { text: "continue", count: 14 }] }));
+    const f = facts(year(days(12, 2), { goTos: [{ text: "yes go ahead", count: 40 }, { text: "commit and push", count: 27 }, { text: "continue", count: 14 }, { text: "run the tests", count: 9 }] }));
     const html = slide("words", f, { fmt: "story", hideNames: false });
-    expect(html).toContain("yes go ahead");
+    // "yes go ahead" says nothing about the work, so the first prompt with words of its own leads.
+    expect(html).toContain("commit and push");
+    expect(html).not.toContain("yes go ahead");
     expect(html).toContain("Your other go-tos");
-    expect(slide("card", f, { fmt: "story", hideNames: false })).toContain("My go-to prompt");
+    expect(slide("card", f, { fmt: "story", hideNames: false })).toContain("Prompt I sent most");
     const t = slide("type", f, { fmt: "story", hideNames: false });
     expect(t).toContain("Why you");
     expect(f.persona.why.length).toBeGreaterThan(0);
