@@ -6,7 +6,9 @@
 //   mouse front                   the app in front
 //   mouse move X Y                the pointer to X Y, in steps
 //   mouse click X Y               one click there
-//   mouse drag X1 Y1 X2 Y2 MS     press at X1 Y1, move to X2 Y2 over MS milliseconds, let go
+//   mouse scroll X Y LINES        the wheel turned over X Y (negative: down)
+//   mouse drag X1 Y1 X2 Y2 MS [hold]  press at X1 Y1, move to X2 Y2 over MS milliseconds, let go (or hold on)
+//   mouse up X Y                  let go of the button there
 //   mouse hub                     "open" while the hub's window is on screen
 //   mouse named LABEL             what in Moonlet's windows is named LABEL, as a screen reader finds it: x y role value
 //   mouse handler URL             the app that opens such a link
@@ -129,6 +131,14 @@ case "move":
     post(.mouseMoved, CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t))
     usleep(15_000)
   }
+case "scroll":
+  // `scroll X Y LINES`: the wheel turned over X Y (negative LINES scroll down, as a wheel's notch towards you).
+  let p = CGPoint(x: num(2), y: num(3))
+  post(.mouseMoved, p)
+  usleep(150_000)
+  let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: Int32(num(4)), wheel2: 0, wheel3: 0)
+  wheel?.location = p
+  wheel?.post(tap: .cghidEventTap)
 case "click":
   let p = CGPoint(x: num(2), y: num(3))
   post(.mouseMoved, p)
@@ -137,6 +147,7 @@ case "click":
   usleep(70_000)
   post(.leftMouseUp, p)
 case "drag":
+  // `drag X1 Y1 X2 Y2 MS [hold]`: with hold, the button stays down at the end (`mouse up` lets go).
   let a = CGPoint(x: num(2), y: num(3)), b = CGPoint(x: num(4), y: num(5))
   let steps = max(2, Int(num(6) / 16))
   post(.mouseMoved, a)
@@ -148,7 +159,9 @@ case "drag":
     post(.leftMouseDragged, CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t))
     usleep(useconds_t(num(6) * 1000 / Double(steps)))
   }
-  post(.leftMouseUp, b)
+  if args.count < 8 { post(.leftMouseUp, b) }
+case "up":
+  post(.leftMouseUp, CGPoint(x: num(2), y: num(3)))
 case "hub":
   // The hub: a big window of Moonlet's own, besides the orb's.
   let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []

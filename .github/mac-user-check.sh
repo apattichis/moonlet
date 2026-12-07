@@ -97,7 +97,18 @@ went() { # went <check> <count of opened before> [answer]
   check "$1" "[ \"$f\" = Terminal ] && [ \$(says ' opened: ') -gt $2 ] && ! grep ' opened: ' \"$LOG\" | tail -1 | grep -q 'its folder'"
 }
 # A chat's row in the panel, read off the screen as a person reads it.
-row() { "$M" find "$LAST" "$1" > /tmp/u/row; read -r RX RY < /tmp/u/row; echo "      '$1' at $RX,$RY"; }
+row() { # a chat's row, read off the screen; further down a long list, scrolled to as a person would
+  "$M" find "$LAST" "$1" > /tmp/u/row
+  read -r RX RY < /tmp/u/row
+  for _ in 1 2 3; do
+    num "$RX" && break
+    "$M" scroll $((OX + 150)) $((OY + 160)) -6; sleep 0.6
+    shot scrolled
+    "$M" find "$LAST" "$1" > /tmp/u/row
+    read -r RX RY < /tmp/u/row
+  done
+  echo "      '$1' at $RX,$RY"
+}
 
 # --- The mouse. One click on the orb opens the panel, with another app in front: a Mac's first click on an app that
 # isn't active only makes it active, unless the window takes it.
@@ -141,7 +152,13 @@ finder
 away
 orb
 TX=$((OX - 360)); TY=$((OY + 260))
-"$M" drag "$OX" "$OY" "$TX" "$TY" 500
+# Mid-drag, the button still held: the orb is right under the pointer, not trailing behind it.
+"$M" drag "$OX" "$OY" "$TX" "$TY" 500 hold
+sleep 0.6
+orb; HX=$OX; HY=$OY
+"$M" up "$TX" "$TY"
+echo "      held at $TX,$TY mid-drag: the orb at $HX,$HY"
+check "mid-drag, the orb stays right under the pointer" "num \"$HX\" && [ \$(( (HX - TX) * (HX - TX) + (HY - TY) * (HY - TY) )) -le 9 ]"
 sleep 1.5
 away
 orb; AX=$OX; AY=$OY
@@ -149,7 +166,7 @@ shot dropped
 "$M" move $((TX + 260)) $((TY + 160)); sleep 1.5
 orb; BX=$OX; BY=$OY
 echo "      dragged to $TX,$TY: landed at $AX,$AY; after the pointer moved on, $BX,$BY"
-check "a dragged orb lands where it's let go" "num \"$AX\" && [ \$(( (AX - TX) * (AX - TX) + (AY - TY) * (AY - TY) )) -le 400 ]"
+check "a dragged orb lands where it's let go" "num \"$AX\" && [ \$(( (AX - TX) * (AX - TX) + (AY - TY) * (AY - TY) )) -le 9 ]"
 check "and stays there when the pointer moves on" "num \"$AX\" && [ \"$AX $AY\" = \"$BX $BY\" ]"
 # A quick flick: pressed, moved and let go within a few frames. Nothing may follow the pointer after.
 "$M" drag "$AX" "$AY" $((AX + 90)) $((AY - 50)) 40
@@ -356,12 +373,18 @@ if [ "$CODEX_APP" != none ]; then
 fi
 # With ChatGPT installed too, macOS may give codex:// links to it. A chat Moonlet knows runs in the Codex app opens in
 # it by name (open -a), and the Codex app takes the link.
+# The Codex app's install may be ChatGPT under another name (one bundle id): then ChatGPT is the Codex app.
+CODEX_ID=$(defaults read /Applications/Codex.app/Contents/Info CFBundleIdentifier 2>/dev/null)
+CHATGPT_ID=$(defaults read /Applications/ChatGPT.app/Contents/Info CFBundleIdentifier 2>/dev/null)
+CODEX_NAME=Codex
+[ -n "$CODEX_ID" ] && [ "$CODEX_ID" = "$CHATGPT_ID" ] && CODEX_NAME=ChatGPT
+echo "      bundle ids: Codex.app '$CODEX_ID', ChatGPT.app '$CHATGPT_ID': the Codex app shows as $CODEX_NAME"
 if [ -d /Applications/Codex.app ]; then
   finder
   open -a /Applications/Codex.app "codex://threads/$CX"
-  within "[ \"\$(front)\" = Codex ]" 10
+  within "[ \"\$(front)\" = $CODEX_NAME ]" 10
   shot codex-by-name
-  check "asked by name, the Codex app takes its own chat's link" "[ \"\$(front)\" = Codex ]"
+  check "asked by name, the Codex app ($CODEX_NAME) takes its own chat's link" "[ \"\$(front)\" = $CODEX_NAME ]"
 fi
 
 # --- A Codex app chat its hooks never tell Moonlet about (the app was open before they were added, or they aren't
@@ -387,9 +410,9 @@ if [ -d /Applications/Codex.app ]; then
   shot followed-panel
   row followed
   num "$RX" && "$M" click "$RX" "$RY"
-  within "[ \"\$(front)\" = Codex ]" 10
+  within "[ \"\$(front)\" = $CODEX_NAME ]" 10
   echo "      in front: $(front); last: $(grep ' opened: ' "$LOG" | tail -1)"
-  check "clicking it opens the Codex app, not ChatGPT" "[ \"\$(front)\" = Codex ]"
+  check "clicking it opens the Codex app ($CODEX_NAME)" "[ \"\$(front)\" = $CODEX_NAME ]"
 fi
 
 # --- A chat in Cursor (its hooks, which Grok Build shares) whose window Moonlet didn't catch: clicked, it opens in
