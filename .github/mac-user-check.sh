@@ -29,8 +29,9 @@ num() { [[ "$1" =~ ^-?[0-9]+$ ]]; }
 orb() { read -r OX OY <<< "$("$M" orb)"; }
 away() { "$M" move 300 500; sleep 1.2; }
 
-# Connected to Claude Code, as someone using it would be (this Mac is thrown away after).
+# Connected to Claude Code and Codex, as someone using them would be (this Mac is thrown away after).
 "$EXE" connect claude > "$OUT/connect.txt" 2>&1
+"$EXE" connect codex >> "$OUT/connect.txt" 2>&1
 open -n "$APP"
 within "[ -f \"$DATA/ipc.json\" ]" 30
 sleep 5
@@ -302,6 +303,99 @@ check "and once more, it opens it again, in front" "[ \"\$(\"$M\" hub)\" = open 
 shot hub-again
 keys 'key code 4 using {control down, option down}'
 sleep 1.5
+
+# --- Chats in the desktop apps. A chat in the Claude app is known by its own link (the app tells its hooks the chat's
+# id); clicked, the Claude app comes forward on it. The real Claude app is installed here.
+mkdir -p /tmp/claudeapp /tmp/codexapp /tmp/quiet /tmp/shown
+desk() { printf '{"hook_event_name":"%s","session_id":"dddddddd-0000-4000-8000-00000000000d","cwd":"/tmp/claudeapp","transcript_path":"/tmp/u/desk.jsonl"%s}' "$1" "${2:-}" \
+  | CLAUDE_CODE_ENTRYPOINT=claude-desktop CLAUDE_CODE_HOST_SESSION_ID=local_0a1b2c3d-0000-4000-8000-00000000abcd "$EXE" hook claude > /dev/null; }
+desk SessionStart ',"source":"startup"'
+desk UserPromptSubmit ',"prompt":"Tidy the claudeapp page"'
+desk Stop ',"last_assistant_message":"Tidied.","background_tasks":[]'
+echo "      claude:// opens in: $("$M" handler 'claude://claude.ai/epitaxy/local_0a1b2c3d-0000-4000-8000-00000000abcd')"
+check "a chat in the Claude app is known by its own link" "[ \$(says 'dddddddd claude place known: its chat') -ge 1 ]"
+finder; away
+orb
+"$M" click "$OX" "$OY"; sleep 1.2
+shot desktop-panel
+row claudeapp
+OPENED=$(says ' opened: ')
+num "$RX" && "$M" click "$RX" "$RY"
+within "[ \$(says ' opened: ') -gt $OPENED ]" 8
+within "[ \"\$(front)\" = Claude ]" 10
+echo "      in front: $(front); last: $(grep ' opened: ' "$LOG" | tail -1)"
+shot desktop-opened
+check "clicking a Claude app chat brings the Claude app forward" "[ \"\$(front)\" = Claude ] && grep ' opened: ' \"$LOG\" | tail -1 | grep -q 'its chat'"
+
+# A chat in the Codex app is known from its log's first line (Codex writes "Codex Desktop" there); clicked, the app that
+# opens codex:// links comes forward on it.
+CX=01a23c50-13e8-70c1-a0c8-b6a0ceec8865
+ROLLOUT=/tmp/u/rollout-2026-12-07T12-00-00-$CX.jsonl
+printf '{"type":"session_meta","payload":{"id":"%s","originator":"Codex Desktop","source":"vscode","cwd":"/tmp/codexapp"}}\n' "$CX" > "$ROLLOUT"
+cx() { printf '{"hook_event_name":"%s","session_id":"%s","cwd":"/tmp/codexapp","transcript_path":"%s"%s}' "$1" "$CX" "$ROLLOUT" "${2:-}" | "$EXE" hook codex > /dev/null; }
+cx SessionStart ',"source":"startup"'
+cx UserPromptSubmit ',"prompt":"Ship the app"'
+cx Stop ',"last_assistant_message":"Shipped."'
+CODEX_APP=$("$M" handler "codex://threads/$CX")
+echo "      codex:// opens in: $CODEX_APP"
+check "a chat in the Codex app is known by its own link" "[ \$(says '01a23c50 codex place known: its chat') -ge 1 ]"
+check "an app on this Mac opens codex:// links" "[ \"$CODEX_APP\" != none ]"
+if [ "$CODEX_APP" != none ]; then
+  WANT=$(basename "$CODEX_APP" .app)
+  finder; away
+  "$M" click "$OX" "$OY"; sleep 1.2
+  shot codex-panel
+  row codexapp
+  OPENED=$(says ' opened: ')
+  num "$RX" && "$M" click "$RX" "$RY"
+  within "[ \"\$(front)\" = \"$WANT\" ]" 10
+  echo "      in front: $(front); last: $(grep ' opened: ' "$LOG" | tail -1)"
+  shot codex-opened
+  check "clicking a Codex app chat brings $WANT forward" "[ \"\$(front)\" = \"$WANT\" ]"
+fi
+
+# --- Codex already open when its hooks changed (its app runs for days): the Agents page says to quit it with ⌘Q,
+# since closing its window keeps it running. A program named codex, started before the change.
+cp /bin/sleep /tmp/u/codex
+/tmp/u/codex 900 &
+OLD_CODEX=$!
+sleep 2
+touch ~/.codex/hooks.json
+finder
+keys 'key code 4 using {control down, option down}'
+within "[ \"\$(\"$M\" hub)\" = open ]" 8
+sleep 1.5
+tap Agents; sleep 1.5
+tap Codex; sleep 2.5
+shot codex-restart
+"$M" text "$LAST" | tr '\n' ' ' > /tmp/u/page
+echo "      the page says: $(grep -o 'was already open[^.]*\.[^.]*\.' /tmp/u/page | head -1)"
+check "Codex open from before its hooks changed: the page says to quit it with ⌘Q" "grep -q 'already open when its hooks changed' /tmp/u/page && grep -q 'Quit the Codex app' /tmp/u/page"
+kill $OLD_CODEX 2>/dev/null
+keys 'key code 4 using {control down, option down}'
+sleep 1.5
+
+# --- Full screen: cards wait while the app in front is full screen. Terminal goes full screen, a chat finishes, and no
+# card comes out; back from full screen, the next one does.
+open -a Terminal; sleep 2
+keys 'key code 3 using {control down, command down}'
+within "[ \"\$(\"$M\" fullscreen | cut -d' ' -f1)\" = yes ]" 8
+echo "      full screen as macOS says it: $("$M" fullscreen)"
+shot full-screen
+quiet() { printf '{"hook_event_name":"%s","session_id":"%s","cwd":"/tmp/%s","transcript_path":"/tmp/u/%s.jsonl"%s}' "$1" "$2" "$3" "$3" "${4:-}" | "$EXE" hook claude > /dev/null; }
+for e in "SessionStart|,\"source\":\"startup\"" "UserPromptSubmit|,\"prompt\":\"Tidy the quiet page\"" "PostToolUse|,\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"a.ts\"}" "Stop|,\"last_assistant_message\":\"Tidied.\",\"background_tasks\":[]"; do
+  quiet "${e%%|*}" eeeeeeee-0000-4000-8000-00000000000e quiet "${e#*|}"
+done
+sleep 4
+check "with an app full screen, a finished chat shows no card" "[ \"\$(\"$M\" fullscreen | cut -d' ' -f1)\" = yes ] && [ \$(says 'cards [^;]*eeeeeeee') -eq 0 ]"
+keys 'key code 3 using {control down, command down}'
+within "[ \"\$(\"$M\" fullscreen | cut -d' ' -f1)\" = no ]" 8
+sleep 1
+for e in "SessionStart|,\"source\":\"startup\"" "UserPromptSubmit|,\"prompt\":\"Tidy the shown page\"" "PostToolUse|,\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"a.ts\"}" "Stop|,\"last_assistant_message\":\"Tidied.\",\"background_tasks\":[]"; do
+  quiet "${e%%|*}" ffffffff-0000-4000-8000-00000000000f shown "${e#*|}"
+done
+within "[ \$(says 'cards [^;]*ffffffff') -ge 1 ]" 6
+check "and with nothing full screen, the next one does" "[ \$(says 'cards [^;]*ffffffff') -ge 1 ]"
 
 check "the app is still up" "pgrep -f '$EXE' > /dev/null"
 lingering

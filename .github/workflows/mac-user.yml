@@ -31,6 +31,8 @@ jobs:
           curl -sSfL -o /tmp/Moonlet.dmg "$url"
           hdiutil attach -nobrowse -quiet -mountpoint /tmp/dmg /tmp/Moonlet.dmg
           cp -R /tmp/dmg/Moonlet.app /Applications/
+      - name: The desktop apps people have beside it
+        run: bash .github/mac-apps.sh
       - name: A user's day with it
         continue-on-error: true
         run: bash .github/mac-user-check.sh /Applications/Moonlet.app user-released
@@ -59,6 +61,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build the app as people build it
         run: pnpm tauri build --bundles app
+      - name: The desktop apps people have beside it
+        run: bash .github/mac-apps.sh
       - name: A user's day with it
         run: |
           cp -R src-tauri/target/release/bundle/macos/Moonlet.app /Applications/

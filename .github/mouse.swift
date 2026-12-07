@@ -9,6 +9,8 @@
 //   mouse drag X1 Y1 X2 Y2 MS     press at X1 Y1, move to X2 Y2 over MS milliseconds, let go
 //   mouse hub                     "open" while the hub's window is on screen
 //   mouse named LABEL             what in Moonlet's windows is named LABEL, as a screen reader finds it: x y role value
+//   mouse handler URL             the app that opens such a link
+//   mouse fullscreen              "yes" while the app in front is full screen or presenting
 //   mouse find IMAGE TEXT [exact] where TEXT is in a screenshot, in points ("none" if it isn't)
 //   mouse text IMAGE              every line of text in a screenshot
 import AppKit
@@ -93,6 +95,13 @@ func named(_ label: String) -> [(CGPoint, String, String)] {
 }
 
 switch args[1] {
+case "fullscreen":
+  // What the app in front has put into effect, as macOS tells any app: "yes" when it's full screen or presenting.
+  let shown = NSApplication.shared.currentSystemPresentationOptions
+  print(shown.contains(.fullScreen) || shown.contains(.hideMenuBar) || shown.contains(.hideDock) ? "yes" : "no", shown.rawValue)
+case "handler":
+  // `handler URL`: the app that opens such links ("none" if no app does).
+  print(URL(string: args[2]).flatMap { NSWorkspace.shared.urlForApplication(toOpen: $0)?.path } ?? "none")
 case "named":
   // `named LABEL`: one line per match, "x y role value"; why there are none, if there are none.
   let found = named(args[2])
