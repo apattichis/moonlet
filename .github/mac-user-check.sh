@@ -28,6 +28,15 @@ lingering() { pgrep -fl osascript >> "$OUT/osascript.txt" 2>&1 || true; }
 num() { [[ "$1" =~ ^-?[0-9]+$ ]]; }
 orb() { read -r OX OY <<< "$("$M" orb)"; }
 away() { "$M" move 300 500; sleep 1.2; }
+# The Codex app in front: Codex.app and ChatGPT.app can be one app (one bundle id, OpenAI's app under either name),
+# and macOS starts whichever it picks; otherwise it's the app asked for by name ($1).
+codex_front() {
+  local f a b; f=$(front)
+  [ "$f" = "$1" ] && return 0
+  a=$(defaults read /Applications/Codex.app/Contents/Info CFBundleIdentifier 2>/dev/null)
+  b=$(defaults read /Applications/ChatGPT.app/Contents/Info CFBundleIdentifier 2>/dev/null)
+  [ -n "$a" ] && [ "$a" = "$b" ] && { [ "$f" = Codex ] || [ "$f" = ChatGPT ]; }
+}
 
 # Connected to Claude Code and Codex, as someone using them would be (this Mac is thrown away after).
 "$EXE" connect claude > "$OUT/connect.txt" 2>&1
@@ -98,9 +107,19 @@ went() { # went <check> <count of opened before> [answer]
   check "$1" "[ \"$f\" = Terminal ] && [ \$(says ' opened: ') -gt $2 ] && ! grep ' opened: ' \"$LOG\" | tail -1 | grep -q 'its folder'"
 }
 # A chat's row in the panel, read off the screen as a person reads it.
+# Whether the orb's panel is open now, as Moonlet's own log says (each change of what the orb shows is a line).
+panel_shown() { grep "orb cards" "$LOG" | tail -1 | grep -q "panel open"; }
 row() { # a chat's row, read off the screen; further down a long list, scrolled to as a person would
   "$M" find "$LAST" "$1" > /tmp/u/row
   read -r RX RY < /tmp/u/row
+  # An app starting for the first time can take the front as the panel opens, and the panel closes, as a menu does:
+  # opened again, as a person would.
+  if ! num "$RX" && ! panel_shown; then
+    "$M" click "$OX" "$OY"; sleep 1.2
+    shot reopened
+    "$M" find "$LAST" "$1" > /tmp/u/row
+    read -r RX RY < /tmp/u/row
+  fi
   for _ in 1 2 3; do
     num "$RX" && break
     "$M" scroll $((OX + 150)) $((OY + 160)) -6; sleep 0.6
@@ -380,10 +399,10 @@ if [ "$CODEX_APP" != none ]; then
   row codexapp
   OPENED=$(says ' opened: ')
   num "$RX" && "$M" click "$RX" "$RY"
-  within "[ \"\$(front)\" = \"$WANT\" ]" 10
+  within "codex_front \"$WANT\"" 10
   echo "      in front: $(front); last: $(grep ' opened: ' "$LOG" | tail -1)"
   shot codex-opened
-  check "clicking a Codex app chat brings $WANT forward" "[ \"\$(front)\" = \"$WANT\" ]"
+  check "clicking a Codex app chat brings $WANT forward" "codex_front \"$WANT\""
 fi
 # With ChatGPT installed too, macOS may give codex:// links to it. A chat Moonlet knows runs in the Codex app opens in
 # it by name (open -a), and the Codex app takes the link.
@@ -396,9 +415,9 @@ echo "      bundle ids: Codex.app '$CODEX_ID', ChatGPT.app '$CHATGPT_ID': the Co
 if [ -d /Applications/Codex.app ]; then
   finder
   open -a /Applications/Codex.app "codex://threads/$CX"
-  within "[ \"\$(front)\" = $CODEX_NAME ]" 10
+  within "codex_front $CODEX_NAME" 10
   shot codex-by-name
-  check "asked by name, the Codex app ($CODEX_NAME) takes its own chat's link" "[ \"\$(front)\" = $CODEX_NAME ]"
+  check "asked by name, the Codex app ($CODEX_NAME) takes its own chat's link" "codex_front $CODEX_NAME"
 fi
 
 # --- A Codex app chat its hooks never tell Moonlet about (the app was open before they were added, or they aren't
@@ -424,9 +443,9 @@ if [ -d /Applications/Codex.app ]; then
   shot followed-panel
   row followed
   num "$RX" && "$M" click "$RX" "$RY"
-  within "[ \"\$(front)\" = $CODEX_NAME ]" 10
+  within "codex_front $CODEX_NAME" 10
   echo "      in front: $(front); last: $(grep ' opened: ' "$LOG" | tail -1)"
-  check "clicking it opens the Codex app ($CODEX_NAME)" "[ \"\$(front)\" = $CODEX_NAME ]"
+  check "clicking it opens the Codex app ($CODEX_NAME)" "codex_front $CODEX_NAME"
 fi
 
 # --- A chat in Cursor (its hooks, which Grok Build shares) whose window Moonlet didn't catch: clicked, it opens in
