@@ -364,6 +364,34 @@ if [ -d /Applications/Codex.app ]; then
   check "asked by name, the Codex app takes its own chat's link" "[ \"\$(front)\" = Codex ]"
 fi
 
+# --- A Codex app chat its hooks never tell Moonlet about (the app was open before they were added, or they aren't
+# trusted yet): followed from Codex's own log, as the app writes it. Nothing here runs a hook for it.
+FX=0b0b0b0b-1111-4222-8333-444444444444
+FDIR="$HOME/.codex/sessions/$(date +%Y/%m/%d)"
+mkdir -p "$FDIR" /tmp/followed
+FLOG="$FDIR/rollout-$(date +%Y-%m-%dT%H-%M-%S)-$FX.jsonl"
+cl() { printf '{"timestamp":"%s","type":"%s","payload":%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" "$1" "$2" >> "$FLOG"; }
+cl session_meta "{\"id\":\"$FX\",\"originator\":\"Codex Desktop\",\"cwd\":\"/tmp/followed\"}"
+cl event_msg '{"type":"task_started"}'
+cl event_msg '{"type":"user_message","message":"Add the receipts page"}'
+within "[ \$(says '0b0b0b0b codex working') -ge 1 ]" 15
+check "a Codex app chat its hooks don't tell is seen working, from its log" "[ \$(says '0b0b0b0b codex working') -ge 1 ]"
+cl response_item '{"type":"function_call","name":"apply_patch"}'
+cl event_msg '{"type":"task_complete","last_agent_message":"Added the receipts page."}'
+within "[ \$(says '0b0b0b0b codex done') -ge 1 ]" 10
+check "and seen finishing, with its card" "[ \$(says '0b0b0b0b codex done') -ge 1 ] && [ \$(says 'cards [^;]*0b0b0b0b') -ge 1 ]"
+if [ -d /Applications/Codex.app ]; then
+  # Clicked, it opens in the Codex app (open since the step before), even with ChatGPT taking codex:// links.
+  finder; away
+  "$M" click "$OX" "$OY"; sleep 1.2
+  shot followed-panel
+  row followed
+  num "$RX" && "$M" click "$RX" "$RY"
+  within "[ \"\$(front)\" = Codex ]" 10
+  echo "      in front: $(front); last: $(grep ' opened: ' "$LOG" | tail -1)"
+  check "clicking it opens the Codex app, not ChatGPT" "[ \"\$(front)\" = Codex ]"
+fi
+
 # --- A chat in Cursor (its hooks, which Grok Build shares) whose window Moonlet didn't catch: clicked, it opens in
 # Cursor, never in Finder. The real Cursor app is installed here.
 mkdir -p /tmp/cursorapp
