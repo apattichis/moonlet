@@ -457,6 +457,44 @@ kill $OLD_CODEX 2>/dev/null
 keys 'key code 4 using {control down, option down}'
 sleep 1.5
 
+# --- Requests nobody has to answer never pop a card: Codex's own reviewer deciding (its automatic review, the default
+# for many), an agent going on by itself in a moment, one that never asks (full access). One left waiting for you does.
+SP=5a5a5a5a-1111-4222-8333-444444444444
+mkdir -p /tmp/spam
+spx() { printf '{"hook_event_name":"%s","session_id":"%s","cwd":"/tmp/spam","transcript_path":"/tmp/u/spam.jsonl"%s}' "$1" "$SP" "${2:-}" | "$EXE" hook codex > /dev/null; }
+asked() { printf ',"tool_name":"Bash","tool_input":{"command":"%s"},"permission_mode":"%s"' "$1" "${2:-default}"; }
+spx SessionStart ',"source":"startup"'
+spx UserPromptSubmit ',"prompt":"Tidy the spam page"'
+sleep 1
+# Codex's reviewer takes it: its review runs as a session of its own, logged for this chat, then the command runs.
+RDIR="$HOME/.codex/sessions/$(date +%Y/%m/%d)"
+mkdir -p "$RDIR"
+RLOG="$RDIR/rollout-$(date +%Y-%m-%dT%H-%M-%S)-6b6b6b6b-1111-4222-8333-444444444444.jsonl"
+spx PermissionRequest "$(asked 'rm -rf build')"
+printf '{"type":"session_meta","payload":{"id":"6b6b6b6b-1111-4222-8333-444444444444","parent_thread_id":"%s","thread_source":"guardian_review"}}\n{"type":"event_msg","payload":{"type":"task_started"}}\n' "$SP" > "$RLOG"
+sleep 6
+printf '{"type":"event_msg","payload":{"type":"task_complete"}}\n' >> "$RLOG"
+sleep 0.5
+spx PostToolUse ',"tool_name":"Bash","tool_input":{"command":"rm -rf build"}'
+sleep 3
+check "a request Codex's own reviewer decides never shows a card" "[ \$(says '5a5a5a5a codex needs-you') -eq 0 ] && [ \$(says 'cards [^;]*5a5a5a5a') -eq 0 ]"
+# It goes on by itself within a second.
+spx PermissionRequest "$(asked 'npm test')"
+sleep 1
+spx PostToolUse ',"tool_name":"Bash","tool_input":{"command":"npm test"}'
+sleep 3
+check "a request that goes on by itself in a moment never shows a card" "[ \$(says '5a5a5a5a codex needs-you') -eq 0 ]"
+# Full access: Codex runs everything without asking anyone.
+spx PermissionRequest "$(asked make bypassPermissions)"
+sleep 4
+check "an agent that never asks (full access) never shows a card" "[ \$(says '5a5a5a5a codex needs-you') -eq 0 ]"
+# And one left waiting for you: its card comes out.
+spx PermissionRequest "$(asked 'deploy to production')"
+within "[ \$(says '5a5a5a5a codex needs-you') -ge 1 ]" 12
+check "a request left waiting for you still shows its card" "[ \$(says '5a5a5a5a codex needs-you') -ge 1 ] && [ \$(says 'cards [^;]*5a5a5a5a:approval') -ge 1 ]"
+spx Stop ',"last_assistant_message":"Done."'
+sleep 1
+
 # --- Full screen: cards wait while the app in front is full screen. Terminal goes full screen, a chat finishes, and no
 # card comes out; back from full screen, the next one does.
 open -a Terminal; sleep 2
