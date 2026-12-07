@@ -196,7 +196,8 @@ enum Editor {
 
 fn editor_for(agent: &str, ran_in: Option<&str>) -> Option<Editor> {
     match ran_in {
-        Some(exe) if exe.starts_with("cursor") => Some(Editor::Cursor),
+        // Cursor is Grok Build since 30 November 2026: its Mac app is named so, its program on Windows is still cursor.exe.
+        Some(exe) if exe.starts_with("cursor") || exe.starts_with("grok build") => Some(Editor::Cursor),
         Some("code.exe" | "code" | "code - insiders.exe" | "visual studio code") => Some(Editor::VsCode),
         None if agent == "cursor" => Some(Editor::Cursor),
         _ => None,
@@ -232,7 +233,9 @@ fn cursor() -> Option<PathBuf> {
     let candidates: Vec<PathBuf> = if cfg!(windows) {
         vec![dirs::data_local_dir().unwrap_or_default().join(r"Programs\cursor\Cursor.exe")]
     } else if cfg!(target_os = "macos") {
-        vec![PathBuf::from("/Applications/Cursor.app/Contents/Resources/app/bin/cursor")]
+        // Grok Build's app still has Cursor's command inside it.
+        let apps = [PathBuf::from("/Applications"), crate::paths::home().join("Applications")];
+        apps.iter().flat_map(|a| ["Grok Build.app", "Cursor.app"].map(|n| a.join(n).join("Contents/Resources/app/bin/cursor"))).collect()
     } else {
         vec![PathBuf::from("/usr/bin/cursor"), PathBuf::from("/opt/Cursor/cursor")]
     };
@@ -266,6 +269,7 @@ mod tests {
         assert_eq!(editor_for("claude", Some("code.exe")), Some(Editor::VsCode));
         assert_eq!(editor_for("claude", Some("visual studio code")), Some(Editor::VsCode));
         assert_eq!(editor_for("cursor", Some("cursor.exe")), Some(Editor::Cursor));
+        assert_eq!(editor_for("claude", Some("grok build")), Some(Editor::Cursor), "Cursor's Mac app is Grok Build now");
         assert_eq!(editor_for("cursor", None), Some(Editor::Cursor), "Cursor's agent lives there");
         for agent in ["claude", "codex"] {
             for ran_in in [None, Some("windowsterminal.exe"), Some("cmd.exe"), Some("pwsh.exe"), Some("claude.exe"), Some("chatgpt.exe"), Some("codex.exe"), Some("")] {
