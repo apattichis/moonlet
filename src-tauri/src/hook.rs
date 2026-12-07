@@ -59,7 +59,19 @@ fn note(kind: &str, agent: &str, event: &Value, outcome: &str) {
         let _ = std::fs::create_dir_all(dir);
     }
     let name = event["hook_event_name"].as_str().unwrap_or(kind);
-    let line = format!("{} {agent} {name}: {outcome}\n", chrono::Local::now().format("%Y-%m-%d %H:%M:%S"));
+    // Which chat (the short id the chat log uses), and for Codex two marks that tell its app's own short chats apart:
+    // a prompt that was one of its asks (sessions.rs `app_ask`), and a chat with no log of its own. Never a word of it.
+    let id = event["session_id"].as_str().map(crate::chatlog::short).unwrap_or_default();
+    let mut marks = String::new();
+    if agent == "codex" {
+        if event["prompt"].as_str().is_some_and(|p| p.trim_start().starts_with("This is an app-generated request")) {
+            marks.push_str(" (app ask)");
+        }
+        if matches!(name, "SessionStart" | "UserPromptSubmit") && event["transcript_path"].as_str().is_none_or(str::is_empty) {
+            marks.push_str(" (no log)");
+        }
+    }
+    let line = format!("{} {agent} {id} {name}: {outcome}{marks}\n", chrono::Local::now().format("%Y-%m-%d %H:%M:%S"));
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
         let _ = f.write_all(line.as_bytes());
     }

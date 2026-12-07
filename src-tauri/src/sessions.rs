@@ -201,6 +201,8 @@ pub struct Inner {
     seen: HashMap<&'static str, BTreeSet<String>>,
     /// Sessions that ended lately: their finished cards can still open them, and late log lines still count.
     ended: VecDeque<Ended>,
+    /// The Codex app's own small asks lately (`app_ask`): their later events are theirs, never a chat's.
+    app_asks: VecDeque<String>,
     /// Cursor's last seven days, worked out when its tokens arrive (and each minute, for midnight), not on every update.
     recent_cursor: Recent,
 }
@@ -316,6 +318,7 @@ impl Inner {
             last_event: HashMap::new(),
             seen: HashMap::new(),
             ended: VecDeque::new(),
+            app_asks: VecDeque::new(),
             recent_cursor,
         }
     }
@@ -1117,6 +1120,24 @@ pub fn on_hook(app: &AppHandle, agent: Agent, event: &Value, host: Option<Host>,
         inner.last_event.insert(agent.id(), now);
         inner.note_seen(agent, event["source_event"].as_str().unwrap_or(name));
     }
+    // The Codex app's own small asks (a chat's title, a summary) run as short chats of their own: no one's work, so
+    // never on the orb and never counted. Known by their first prompt; anything after it is theirs too.
+    if agent == Agent::Codex && (inner.app_asks.iter().any(|a| a == id) || (name == "UserPromptSubmit" && app_ask(event))) {
+        if !inner.app_asks.iter().any(|a| a == id) {
+            inner.app_asks.push_back(id.to_owned());
+            if inner.app_asks.len() > 50 {
+                inner.app_asks.pop_front();
+            }
+        }
+        let shown = inner.sessions.remove(id).is_some();
+        inner.cost_seen.remove(id);
+        inner.waiting.remove(id);
+        drop(inner);
+        if shown {
+            let _ = app.emit("moonlet:removed", id);
+        }
+        return;
+    }
     // A helper's own event (Cursor): it's no chat of its own, and what it used is its chat's.
     if matches!(name, "HelperNote" | "HelperStop")
         && let Some(child) = event["child"].as_str()
@@ -1701,6 +1722,11 @@ fn sweep(app: &AppHandle) {
     }
 }
 
+/// A prompt the Codex app writes for itself (to name a chat, or sum one up), sent as a short chat of its own.
+fn app_ask(event: &Value) -> bool {
+    event["prompt"].as_str().is_some_and(|p| p.trim_start().starts_with("This is an app-generated request"))
+}
+
 /// Whether an event starts an ended session again: a new start, or a new prompt. Codex ends a chat it has put aside
 /// (its app does after about half an hour without a message) and carries on in it later with a prompt and no start,
 /// so each turn after was lost: no working, no finished card.
@@ -1711,6 +1737,16 @@ fn brings_back(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_codex_apps_own_asks_are_known_by_their_prompt() {
+        let prompt = |p: &str| json!({ "hook_event_name": "UserPromptSubmit", "prompt": p });
+        assert!(app_ask(&prompt("This is an app-generated request for a short title for this conversation.")));
+        assert!(app_ask(&prompt("  This is an app-generated request for a summary")));
+        assert!(!app_ask(&prompt("Fix the login page")));
+        assert!(!app_ask(&prompt("Why does it say This is an app-generated request in my logs?")), "only at the start");
+        assert!(!app_ask(&json!({ "hook_event_name": "UserPromptSubmit" })));
+    }
 
     #[test]
     fn an_ended_chat_comes_back_with_a_new_prompt_but_not_with_a_late_event() {
