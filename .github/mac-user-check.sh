@@ -460,7 +460,12 @@ keys 'key code 4 using {control down, option down}'
 within "[ \"\$(\"$M\" hub)\" = open ]" 8
 sleep 1.5
 check "the hub opens on its Agents page with a click" "agents_page"
-tap Codex; sleep 2.5
+# Codex's tab in the list, named by all its text ("Codex" and how it's doing).
+"$M" named Codex starting | grep ' AXRadioButton ' | head -1 > /tmp/u/named
+echo "      Codex's tab: $(cat /tmp/u/named)"
+read -r TX TY _ < /tmp/u/named
+num "${TX:-}" && "$M" click "$TX" "$TY"
+sleep 2.5
 shot codex-restart
 "$M" text "$LAST" | tr '\n' ' ' > /tmp/u/page
 echo "      the page says: $(grep -o 'was already open[^.]*\.[^.]*\.' /tmp/u/page | head -1)"

@@ -69,8 +69,9 @@ func orbCentre() -> CGPoint? {
   return nil
 }
 
-/// Everything in Moonlet's windows named `label`, as a screen reader finds it: its centre, role and value.
-func named(_ label: String) -> [(CGPoint, String, String)] {
+/// Everything in Moonlet's windows named `label` (or, with `starting`, whose name starts with it: a tab is named by all
+/// its text, "Codex" and how it's doing), as a screen reader finds it: its centre, role and value.
+func named(_ label: String, starting: Bool = false) -> [(CGPoint, String, String)] {
   guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == "app.moonlet" }) else { return [] }
   func attr(_ e: AXUIElement, _ name: String) -> AnyObject? {
     var v: AnyObject?
@@ -84,7 +85,8 @@ func named(_ label: String) -> [(CGPoint, String, String)] {
     let role = attr(e, kAXRoleAttribute) as? String ?? ""
     let value = attr(e, kAXValueAttribute).map { "\($0)" } ?? ""
     let names = [attr(e, kAXDescriptionAttribute) as? String, attr(e, kAXTitleAttribute) as? String, role == "AXStaticText" ? value : nil]
-    if names.contains(label), let pv = attr(e, kAXPositionAttribute), let sv = attr(e, kAXSizeAttribute) {
+    let hit = names.contains { name in name.map { starting ? $0.hasPrefix(label) : $0 == label } ?? false }
+    if hit, let pv = attr(e, kAXPositionAttribute), let sv = attr(e, kAXSizeAttribute) {
       var p = CGPoint.zero, s = CGSize.zero
       AXValueGetValue(pv as! AXValue, .cgPoint, &p)
       AXValueGetValue(sv as! AXValue, .cgSize, &s)
@@ -112,8 +114,8 @@ case "handler":
   // `handler URL`: the app that opens such links ("none" if no app does).
   print(URL(string: args[2]).flatMap { NSWorkspace.shared.urlForApplication(toOpen: $0)?.path } ?? "none")
 case "named":
-  // `named LABEL`: one line per match, "x y role value"; why there are none, if there are none.
-  let found = named(args[2])
+  // `named LABEL [starting]`: one line per match, "x y role value"; why there are none, if there are none.
+  let found = named(args[2], starting: args.count > 3)
   if found.isEmpty { print("none none \(AXIsProcessTrusted() ? "no-match" : "not-trusted") -") }
   for (p, role, value) in found { print(Int(p.x), Int(p.y), role, value.isEmpty ? "-" : value) }
 case "bounds":
