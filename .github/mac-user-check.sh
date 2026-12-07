@@ -314,7 +314,8 @@ check "Option A in the panel answers the request" "grep -q '\"allow\"' /tmp/u/bi
 # pressed again closes it; then once more it opens a new one.
 finder
 keys 'key code 4 using {control down, option down}'
-within "[ \"\$(front)\" = Moonlet ]" 8
+# Moonlet comes forward at once; the hub's window takes a moment to build (most of 2 seconds on these machines).
+within "[ \"\$(\"$M\" hub)\" = open ] && [ \"\$(front)\" = Moonlet ]" 8
 sleep 1
 shot hub
 check "Control Option H brings the hub forward" "[ \"\$(\"$M\" hub)\" = open ] && [ \"\$(front)\" = Moonlet ]"
