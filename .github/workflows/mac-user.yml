@@ -1,0 +1,70 @@
+# A Mac user's Moonlet, for real (mac-user-check.sh): the app as macOS starts it, with chats in Terminal, the mouse and
+# the keys. The released app and this branch's build side by side, so a fix shows against what people have.
+# By hand (Actions > Mac user check > Run workflow), or on a push to a check/ branch.
+name: Mac user check
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: the released version to compare with
+        default: latest
+  push:
+    branches: ["check/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  released:
+    # By hand only: on a push, Mac runners go to the build being checked.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: The released app, as people download it
+        run: |
+          tag="${{ inputs.release }}"
+          url="https://github.com/apattichis/moonlet/releases/latest/download/Moonlet-macOS.dmg"
+          [ -n "$tag" ] && [ "$tag" != latest ] && url="https://github.com/apattichis/moonlet/releases/download/$tag/Moonlet-macOS.dmg"
+          curl -sSfL -o /tmp/Moonlet.dmg "$url"
+          hdiutil attach -nobrowse -quiet -mountpoint /tmp/dmg /tmp/Moonlet.dmg
+          cp -R /tmp/dmg/Moonlet.app /Applications/
+      - name: A user's day with it
+        continue-on-error: true
+        run: bash .github/mac-user-check.sh /Applications/Moonlet.app user-released
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: user-released
+          path: user-released
+
+  built:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: pnpm install --frozen-lockfile
+      - name: Build the app as people build it
+        run: pnpm tauri build --bundles app
+      - name: A user's day with it
+        run: |
+          cp -R src-tauri/target/release/bundle/macos/Moonlet.app /Applications/
+          bash .github/mac-user-check.sh /Applications/Moonlet.app user-built
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: user-built
+          path: user-built

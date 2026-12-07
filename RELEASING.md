@@ -42,9 +42,10 @@ Until the installers are signed, macOS refuses to open the app and Windows warns
 ## Each release
 
 1. Raise the version in `src-tauri/tauri.conf.json` and `package.json`.
-2. Commit, then tag and push: `git tag v0.2.0` and `git push origin v0.2.0`.
-3. The **Release** workflow builds Windows, macOS and Linux installers, signs them and attaches them with `latest.json` to a draft release, plus a copy of each under a name that never changes (`Moonlet-Windows-setup.exe`, `Moonlet-macOS.dmg`, `Moonlet-Linux.AppImage`, `Moonlet-Linux.deb`) for the README's download buttons.
-4. Read the draft, check those four fixed names are there, write what's new, and publish it. The buttons only reach a published release. Copies of Moonlet see it within a day, or at once from Settings > About > Updates > Check now.
+2. Commit and push, then on that commit run **Mac user check** and **Mac check** (Actions > Run workflow). Every line must pass. The user check is a person's day on a Mac with the app as macOS starts it, with no permissions granted: chats opened from the orb and the shortcut, the panel's keys, a card's buttons, the orb dragged, the hub. It also runs the released app beside it, so a fix shows against what people have.
+3. Then tag and push: `git tag v0.2.0` and `git push origin v0.2.0`.
+4. The **Release** workflow builds Windows, macOS and Linux installers, signs them and attaches them with `latest.json` to a draft release, plus a copy of each under a name that never changes (`Moonlet-Windows-setup.exe`, `Moonlet-macOS.dmg`, `Moonlet-Linux.AppImage`, `Moonlet-Linux.deb`) for the README's download buttons.
+5. Read the draft, check those four fixed names are there, write what's new, and publish it. The buttons only reach a published release. Copies of Moonlet see it within a day, or at once from Settings > About > Updates > Check now.
 
 ## What Moonlet sends
 
