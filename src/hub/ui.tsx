@@ -60,7 +60,7 @@ export interface Choice<T> {
 export function Select<T extends string | number>({ value, options, onChange, label }: { value: T; options: Choice<T>[]; onChange: (v: T) => void; label: string }) {
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(0);
-  const [at, setAt] = useState<{ top: number; left: number; width: number; up: boolean; height: number } | null>(null);
+  const [at, setAt] = useState<{ top: number; right: number; minWidth: number; maxWidth: number; up: boolean; height: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const current = options.find((o) => o.value === value);
@@ -68,12 +68,13 @@ export function Select<T extends string | number>({ value, options, onChange, la
   useLayoutEffect(() => {
     if (!open || !button.current) return;
     const r = button.current.getBoundingClientRect();
-    const width = Math.max(r.width, 248);
+    // As wide as its widest option, and at least the button: right-aligned with it, never past the window's edges.
+    const right = Math.max(8, innerWidth - r.right), maxWidth = innerWidth - right - 8;
     // Tall lists (24 hours) scroll inside themselves, as tall as the room below or above allows.
     const below = innerHeight - r.bottom - 14, above = r.top - 14;
     const tall = Math.min(options.length * 36 + 12, Math.max(below, above, 160));
     const up = tall > below && above > below;
-    setAt({ top: up ? r.top - 6 - tall : r.bottom + 6, left: Math.min(innerWidth - width - 8, r.right - width), width, up, height: tall });
+    setAt({ top: up ? r.top - 6 - tall : r.bottom + 6, right, minWidth: Math.min(Math.max(r.width, 248), maxWidth), maxWidth, up, height: tall });
     setHi(Math.max(0, options.findIndex((o) => o.value === value)));
     const away = (e: PointerEvent) => {
       const t = e.target as Node;
@@ -136,7 +137,7 @@ export function Select<T extends string | number>({ value, options, onChange, la
       {open &&
         at &&
         createPortal(
-          <div ref={list} className={`sel-list${at.up ? " up" : ""}`} role="listbox" aria-label={label} style={{ top: at.top, left: at.left, width: at.width, maxHeight: at.height }}>
+          <div ref={list} className={`sel-list${at.up ? " up" : ""}`} role="listbox" aria-label={label} style={{ top: at.top, right: at.right, minWidth: at.minWidth, maxWidth: at.maxWidth, maxHeight: at.height }}>
             {options.map((o, i) => (
               <div
                 key={String(o.value)}

@@ -494,12 +494,14 @@ a.btn{text-decoration:none}
 .sel-n{color:var(--text-3);white-space:nowrap}
 .sel-c{color:var(--text-3);transition:transform .2s cubic-bezier(.2,.8,.2,1)}
 .sel.open .sel-c{transform:rotate(180deg)}
-.sel-list{position:fixed;z-index:50;padding:6px;overflow-y:auto;overscroll-behavior:contain;border-radius:14px;background:var(--raise);transform-origin:top right;box-shadow:0 24px 50px -16px rgba(0,0,0,.7),0 2px 8px rgba(0,0,0,.3),inset 0 0 0 1px var(--hair-2);animation:selIn .16s cubic-bezier(.2,.9,.25,1) both}
+.sel-list{position:fixed;z-index:50;width:max-content;padding:6px;overflow-y:auto;overscroll-behavior:contain;border-radius:14px;background:var(--raise);transform-origin:top right;box-shadow:0 24px 50px -16px rgba(0,0,0,.7),0 2px 8px rgba(0,0,0,.3),inset 0 0 0 1px var(--hair-2);animation:selIn .16s cubic-bezier(.2,.9,.25,1) both}
 .sel-list.up{transform-origin:bottom right}
 .light .sel-list{background:#fff;box-shadow:0 24px 50px -18px rgba(16,24,40,.3),0 2px 8px rgba(16,24,40,.08),inset 0 0 0 1px var(--hair-2)}
 @keyframes selIn{from{opacity:0;transform:scale(.96) translateY(-4px)}}
-.sel-o{display:grid;grid-template-columns:auto minmax(0,1fr) 16px;align-items:center;gap:12px;height:36px;padding:0 10px 0 12px;border-radius:9px;font-size:13px;color:var(--text-2);cursor:pointer}
+.sel-o{display:grid;grid-template-columns:minmax(0,max-content) minmax(0,1fr) 16px;align-items:center;gap:12px;height:36px;padding:0 10px 0 12px;border-radius:9px;font-size:13px;color:var(--text-2);cursor:pointer}
 .sel-o .sel-n{justify-self:end;font-size:12px}
+/* Only on a window too narrow for the list: an option's words end in an ellipsis, and never run over each other. */
+.sel-o .sel-v,.sel-o .sel-n{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sel-o.hi{background:var(--raise-2);color:var(--text)}
 .light .sel-o.hi{background:var(--raise)}
 .sel-o.on{color:var(--text)}
