@@ -1,6 +1,7 @@
 mod agents;
 mod ask;
 mod chatlog;
+mod codex_follow;
 mod cursor;
 mod grok;
 mod helper_logs;
@@ -1249,6 +1250,7 @@ pub fn run() {
         .manage(GlideGen::default())
         .manage(HideGen::default())
         .manage(Core::new())
+        .manage(sessions::CodexFollow::default())
         .manage(update::Pending::default())
         .invoke_handler(tauri::generate_handler![
             set_hit_rects,

@@ -220,6 +220,10 @@ pub struct Target {
 
 pub struct Core(pub Mutex<Inner>);
 
+/// Codex app chats Moonlet hears nothing from, followed from their logs (codex_follow.rs).
+#[derive(Default)]
+pub struct CodexFollow(pub Mutex<crate::codex_follow::Follow>);
+
 fn limits_file() -> PathBuf {
     crate::paths::data_dir().join("limits.json")
 }
@@ -1030,15 +1034,22 @@ impl Log {
 
 /// One hook event from an agent. `host` is where it runs, when the hook could tell. `conn` is the
 /// hook's connection: a permission request is answered on it (at once, or when you answer in Moonlet).
-pub fn on_hook(app: &AppHandle, agent: Agent, event: &Value, host: Option<Host>, conn: TcpStream) {
+/// An event from an agent's hook (`conn`, to answer it), or from a Codex app chat's log (codex_follow.rs: no hook to
+/// answer, and marked `moonlet_from_log`).
+pub fn on_hook(app: &AppHandle, agent: Agent, event: &Value, host: Option<Host>, conn: Option<TcpStream>) {
     let name = event["hook_event_name"].as_str().unwrap_or_default();
-    let mut conn = Some(conn);
+    let mut conn = conn;
     let Some(id) = event["session_id"].as_str().filter(|s| !s.is_empty()) else {
         if let Some(mut c) = conn {
             reply(&mut c, &json!({}));
         }
         return;
     };
+    let from_log = event["moonlet_from_log"].as_bool() == Some(true);
+    // Its own hook speaks for a chat followed from its log: from now on the hook tells it.
+    if agent == Agent::Codex && !from_log {
+        app.state::<CodexFollow>().0.lock().unwrap().forget(id);
+    }
     // A Codex helper's event: its log names the chat it works for.
     if agent == Agent::Codex
         && let Some(log) = event["transcript_path"].as_str().filter(|p| !p.is_empty())
@@ -1058,7 +1069,7 @@ pub fn on_hook(app: &AppHandle, agent: Agent, event: &Value, host: Option<Host>,
                 theirs.as_object_mut().map(|o| o.remove("transcript_path"));
                 if name == "PermissionRequest" {
                     // Its request is a real one, on its chat's card.
-                    return on_hook(app, agent, &theirs, host, conn.take().expect("not used yet"));
+                    return on_hook(app, agent, &theirs, host, conn.take());
                 }
                 let core = app.state::<Core>();
                 let mut inner = core.0.lock().unwrap();
@@ -1080,8 +1091,11 @@ pub fn on_hook(app: &AppHandle, agent: Agent, event: &Value, host: Option<Host>,
     let now = now_ms();
     let core = app.state::<Core>();
     let mut inner = core.0.lock().unwrap();
-    inner.last_event.insert(agent.id(), now);
-    inner.note_seen(agent, event["source_event"].as_str().unwrap_or(name));
+    // Heard from its hooks (the Agents page says which have spoken); a log isn't a hook.
+    if !from_log {
+        inner.last_event.insert(agent.id(), now);
+        inner.note_seen(agent, event["source_event"].as_str().unwrap_or(name));
+    }
     // A helper's own event (Cursor): it's no chat of its own, and what it used is its chat's.
     if matches!(name, "HelperNote" | "HelperStop")
         && let Some(child) = event["child"].as_str()
@@ -1212,7 +1226,8 @@ pub fn on_hook(app: &AppHandle, agent: Agent, event: &Value, host: Option<Host>,
         "PermissionRequest" => {
             inner.set_status(id, Status::NeedsYou, now);
             let asked = asked(event);
-            let hold = answerable(event, inner.approve.get(&agent).copied().unwrap_or(false), crate::ORB_SHOWN.load(Ordering::Relaxed));
+            // Held for an answer only with a hook waiting for one.
+            let hold = conn.is_some() && answerable(event, inner.approve.get(&agent).copied().unwrap_or(false), crate::ORB_SHOWN.load(Ordering::Relaxed));
             let mut request_id = 0;
             // A newer request replaces an older one still held; the older goes back to the agent's own prompt.
             if let Some((_, mut older)) = inner.waiting.remove(id) {
@@ -1411,6 +1426,7 @@ pub fn watch(app: AppHandle) {
             thread::sleep(Duration::from_millis(2500));
             tick += 1;
             poll(&app);
+            follow_codex(&app);
             if tick.is_multiple_of(4) {
                 drop_closed(&app);
                 look_at_codex(&app);
@@ -1500,6 +1516,29 @@ fn settle_all(app: &AppHandle) {
     drop(inner);
     for (change, session) in settled {
         emit_session(app, change, &session);
+    }
+}
+
+/// Codex app chats its hooks don't tell Moonlet about (it was open when they were added, or they aren't trusted yet),
+/// followed from their logs and told as their hooks would have (codex_follow.rs). Only once Codex is connected.
+fn follow_codex(app: &AppHandle) {
+    let follow = app.state::<CodexFollow>();
+    // Whether Codex is connected, read from its settings every 30 seconds rather than every look.
+    let connected = follow.0.lock().unwrap().connected(|| crate::agents::status(Agent::Codex).connected);
+    if !connected {
+        return;
+    }
+    let home = std::env::var_os("CODEX_HOME").map_or_else(|| crate::paths::home().join(".codex"), PathBuf::from);
+    // Chats Moonlet knows from their hooks, or saw end: never told from a log.
+    let heard: HashSet<String> = {
+        let core = app.state::<Core>();
+        let inner = core.0.lock().unwrap();
+        let ours = follow.0.lock().unwrap();
+        inner.sessions.keys().chain(inner.ended.iter().map(|e| &e.id)).filter(|id| !ours.is_ours(id)).cloned().collect()
+    };
+    let events = follow.0.lock().unwrap().poll(&home.join("sessions"), std::time::SystemTime::now(), &heard);
+    for event in events {
+        on_hook(app, Agent::Codex, &event, None, None);
     }
 }
 

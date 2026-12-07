@@ -1003,11 +1003,14 @@ mod unix {
     }
 }
 
-/// The Mac app a session runs in (its bundle), while it still runs. Elsewhere none.
+/// The Mac app a session runs in (its bundle), while it still runs. A Codex app chat whose app Moonlet didn't see
+/// (followed from its log) goes to the Codex app if it's open: with ChatGPT installed too, macOS may pick that for
+/// codex:// links. Elsewhere none: the link's own app.
 pub fn app_bundle(host: &Host) -> Option<String> {
     #[cfg(target_os = "macos")]
     {
-        (host.pid != 0).then(|| mac::app(host.pid)).flatten()
+        let own = (host.pid != 0).then(|| mac::app(host.pid)).flatten();
+        own.or_else(|| host.chat.as_deref().is_some_and(|c| c.starts_with("codex:")).then(|| mac::running("Codex.app")).flatten())
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -1043,6 +1046,13 @@ mod mac {
         use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
         let Ok(pid) = i32::try_from(pid) else { return false };
         NSRunningApplication::runningApplicationWithProcessIdentifier(pid).is_some_and(|app| app.activateWithOptions(NSApplicationActivationOptions::empty()))
+    }
+
+    /// An app that's running now, by its bundle's name ("Codex.app"): its bundle.
+    pub fn running(bundle: &str) -> Option<String> {
+        let out = Command::new("ps").args(["-axo", "comm="]).output().ok()?;
+        let inside = format!("/{bundle}/Contents/MacOS/");
+        String::from_utf8_lossy(&out.stdout).lines().find(|p| p.contains(&inside)).and_then(|p| super::bundle_of(p.trim())).map(str::to_owned)
     }
 
     /// The app a running process is, by its bundle; None once it has quit.

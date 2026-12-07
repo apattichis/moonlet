@@ -81,7 +81,7 @@ fn handle(app: &AppHandle, conn: TcpStream, token: &str) {
     if msg["agent"] == "grok" {
         if let Some(mut event) = crate::grok::normalize(&msg["event"]) {
             let host = serde_json::from_value::<Option<Host>>(msg["host"].clone()).ok().flatten();
-            sessions::on_hook(app, Agent::Cursor, &event, host, conn);
+            sessions::on_hook(app, Agent::Cursor, &event, host, Some(conn));
             // Grok saves a turn's tokens a moment after it ends, and a chat that closes stops its helpers: the orb
             // doesn't wait for either.
             crate::grok::add_usage(&mut event);
@@ -104,13 +104,13 @@ fn handle(app: &AppHandle, conn: TcpStream, token: &str) {
     match msg["kind"].as_str() {
         Some("hook") if agent == Agent::Cursor => {
             if let Some(event) = crate::cursor::normalize(&msg["event"]) {
-                sessions::on_hook(app, agent, &event, host, conn);
+                sessions::on_hook(app, agent, &event, host, Some(conn));
             }
         }
         // Grok's terminal runs Claude Code's hooks too; its own already report the chat, so drop the copy.
         Some("hook") if agent == Agent::Claude && crate::grok::is_grok(&msg["event"]) => {}
         Some("hook") if agent == Agent::Claude && cursor_running_claude_hooks(&msg["event"]) => {}
-        Some("hook") => sessions::on_hook(app, agent, &msg["event"], host, conn),
+        Some("hook") => sessions::on_hook(app, agent, &msg["event"], host, Some(conn)),
         Some("status") => sessions::on_status(app, &msg["event"]),
         _ => {}
     }
