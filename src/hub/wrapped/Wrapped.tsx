@@ -16,6 +16,8 @@ import { loadYear, seenKey, type Year } from "./year";
 /** How long a slide stays before the next (ms). The last card stays until you leave. */
 const DWELL: Partial<Record<SlideId, number>> = { hello: 6500, projects: 8500, words: 8500, sky: 9000, crew: 8000 };
 const DWELL_MS = 7000;
+/** A press this soon after the window comes forward is the one that brought it. */
+const BRING_MS = 300;
 
 /** The title card: nothing moves or plays until you choose to start. */
 function intro(year: number, data: Year | null, failed: string | null, f: Facts | null) {
@@ -94,6 +96,24 @@ export function Wrapped({ year, prefs, attention, onClose }: { year: number; pre
   const last = at >= ids.length - 1;
   const held = paused || !attention;
 
+  // The click that brings the window forward only brings it forward: pressed within a moment of the window coming to
+  // the front, it doesn't also go back or on a card (the window may have been behind, with your first card waiting).
+  const frontAt = useRef(0);
+  const bringing = useRef(false);
+  useEffect(() => {
+    const front = () => (frontAt.current = performance.now());
+    const press = () => (bringing.current = performance.now() - frontAt.current < BRING_MS);
+    window.addEventListener("focus", front);
+    window.addEventListener("pointerdown", press, true);
+    return () => {
+      window.removeEventListener("focus", front);
+      window.removeEventListener("pointerdown", press, true);
+    };
+  }, []);
+  const tapped = (move: () => void) => () => {
+    if (!bringing.current) move();
+  };
+
   const stopMusic = () => {
     music.current?.stop();
     music.current = null;
@@ -133,16 +153,15 @@ export function Wrapped({ year, prefs, attention, onClose }: { year: number; pre
     if (started) music.current?.reveal();
   }, [started, at]);
 
+  // It opens by itself on its day: a key meant for the app you're in mustn't start it behind your back, so only "Let's
+  // go" does (by click, or by keyboard on the button itself).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
         close();
       } else if (!started) {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          begin();
-        }
+        return;
       } else if (e.key === "ArrowRight") go(at + 1);
       else if (e.key === "ArrowLeft") go(at - 1);
       else if (e.key === " ") {
@@ -152,7 +171,7 @@ export function Wrapped({ year, prefs, attention, onClose }: { year: number; pre
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [started, at, go, close, begin]);
+  }, [started, at, go, close]);
 
   // Numbers count up to themselves as their card arrives.
   useLayoutEffect(() => {
@@ -218,7 +237,7 @@ export function Wrapped({ year, prefs, attention, onClose }: { year: number; pre
       <div className="wr-stage">
         <div className="wr-bars" style={{ width: w * scale, visibility: started ? "visible" : "hidden" }}>
           {(started ? ids : ["hello" as SlideId]).map((x, k) => (
-            <button key={x} className={k < at ? "past" : k === at ? `on${x === "card" ? " held" : ""}` : ""} aria-label={`Card ${k + 1} of ${ids.length}`} aria-current={k === at} onClick={() => go(k)}>
+            <button key={x} className={k < at ? "past" : k === at ? `on${x === "card" ? " held" : ""}` : ""} aria-label={`Card ${k + 1} of ${ids.length}`} aria-current={k === at} onClick={tapped(() => go(k))}>
               <i key={k === at ? `${x} on ${at}` : x} style={{ ["--dur" as string]: `${DWELL[x] ?? DWELL_MS}ms` }} onAnimationEnd={() => k === at && started && !last && go(k + 1)} />
             </button>
           ))}
@@ -229,8 +248,8 @@ export function Wrapped({ year, prefs, attention, onClose }: { year: number; pre
           </div>
           {started && (
             <div className={`wr-hit${last ? " last" : ""}`}>
-              <span onClick={() => go(at - 1)} />
-              <span onClick={() => !last && go(at + 1)} />
+              <span onClick={tapped(() => go(at - 1))} />
+              <span onClick={tapped(() => !last && go(at + 1))} />
             </div>
           )}
         </div>
