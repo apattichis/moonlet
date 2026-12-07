@@ -256,14 +256,15 @@ tap() { # tap <name> [rightmost | a role]: one click on what's named so in Moonl
   num "${TX:-}" && "$M" click "$TX" "$TY"
   TX=""
 }
-# The hub's Agents page, as a person gets there: on a hub just opened, a note or a celebration may take the first click
-# (Escape closes it), so it's clicked until the page is there: its agent's own tabs show.
+# The hub's Agents page, as a person gets there. A hub just opened may celebrate medals earned since it was last open:
+# that's closed with its Done, as a person closes it (Escape would close the hub). Then Agents, until its agent's own
+# tabs show.
 agents_page() {
   shot hub-fresh
   for _ in 1 2 3; do
+    "$M" named Done | grep -q AXButton && tap Done AXButton && sleep 1
     tap Agents; sleep 1.5
     "$M" named Connection | grep -q AXRadioButton && return 0
-    keys 'key code 53'; sleep 1
   done
   return 1
 }
