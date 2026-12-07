@@ -14,7 +14,7 @@ They circle it as little moons, and it taps you the moment one needs you.
 
 <sub><img src="src/assets/brands/claude.svg" height="14" alt=""> Claude Code &nbsp;·&nbsp; <img src="src/assets/brands/codex.png" height="14" alt=""> Codex &nbsp;·&nbsp; <img src="src/assets/brands/grok-build.png" height="14" alt=""> Grok Build &nbsp;·&nbsp; more coming soon</sub><br>
 <sub>Free and open source. On a Mac? Your agent can <a href="#set-it-up-with-your-agent">build it for you</a> until Apple signs it.</sub><br>
-<sub>New: your 2026 recap, your whole year with your agents in a few slides.</sub>
+<sub>New: your 2026 recap, like Spotify Wrapped for your coding agents.</sub>
 
 <br>
 
@@ -88,9 +88,9 @@ Install Moonlet for me from https://github.com/apattichis/moonlet
 
 ## Then it made me a recap of my year
 
-Every December it tells the story of my year with my agents: my hours as trips to the Moon, my biggest day, when I work, what I typed most, the kind of builder I am, and a card I can share. It reads the agents' own logs on my computer, so it covers the whole year, even the months before I installed Moonlet.
+Every December it makes me a recap of my year with my agents, kind of like Spotify Wrapped but for coding: my hours as trips to the Moon, my biggest day, when I work, what I typed most, the kind of builder I am, and a card I can share. It reads the agents' own logs on my computer, so it covers the whole year, even the months before I installed Moonlet.
 
-![Four cards from a year recap: the hours of agent work as trips to the Moon, the words they wrote, the prompt typed most, and a card to share](design/screens/recap.png)
+![Four cards from a year recap, like Spotify Wrapped for coding agents: the hours of agent work as trips to the Moon, the words they wrote, the prompt typed most, and a card to share](design/screens/recap.png)
 
 ## Privacy
 
