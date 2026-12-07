@@ -430,24 +430,27 @@ if [ -d /Applications/Codex.app ]; then
 fi
 
 # --- A chat in Cursor (its hooks, which Grok Build shares) whose window Moonlet didn't catch: clicked, it opens in
-# Cursor, never in Finder. The real Cursor app is installed here.
+# Cursor, never in Finder. The real Cursor app is installed here: Grok Build since 30 November 2026, its new name.
 mkdir -p /tmp/cursorapp
 cu() { printf '{"hook_event_name":"%s","conversation_id":"c0c0c0c0-0000-4000-8000-0000000000c0","generation_id":"g1","workspace_roots":["/tmp/cursorapp"]%s}' "$1" "${2:-}" | "$EXE" hook cursor > /dev/null; }
 cu sessionStart
 cu beforeSubmitPrompt ',"prompt":"Polish the cursorapp page"'
 sleep 2
 check "a chat in Cursor shows up" "[ \$(says 'c0c0c0c0 cursor working') -ge 1 ]"
-if [ -d /Applications/Cursor.app ]; then
+CURSOR_NAME=""
+for c in "Grok Build" Cursor; do [ -d "/Applications/$c.app" ] && { CURSOR_NAME=$c; break; }; done
+check "Cursor (or Grok Build, its new name) is installed here" "[ -n \"$CURSOR_NAME\" ]"
+if [ -n "$CURSOR_NAME" ]; then
   finder; away
   "$M" click "$OX" "$OY"; sleep 1.2
   shot cursor-panel
   row cursorapp
   OPENED=$(says ' opened: ')
   num "$RX" && "$M" click "$RX" "$RY"
-  within "[ \"\$(front)\" = Cursor ]" 20
+  within "[ \"\$(front)\" = \"$CURSOR_NAME\" ]" 20
   echo "      in front: $(front); last: $(grep ' opened: ' "$LOG" | tail -1)"
   shot cursor-opened
-  check "clicking a Cursor chat brings Cursor forward, never Finder" "[ \"\$(front)\" = Cursor ]"
+  check "clicking a Cursor chat brings $CURSOR_NAME forward, never Finder" "[ \"\$(front)\" = \"$CURSOR_NAME\" ]"
 fi
 
 # --- Codex already open when its hooks changed (its app runs for days): the Agents page says to quit it with ⌘Q,
