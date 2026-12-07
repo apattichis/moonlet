@@ -345,6 +345,51 @@ fn pointer(hwnd: isize) -> Option<Pointer> {
 mod mac_frame {
     use std::sync::atomic::{AtomicI32, AtomicU32, AtomicU64, Ordering::Relaxed};
 
+    /// The orb's window (its NSWindow), and macOS's own answer for every other window: see `free`.
+    static ORB: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    static NORMAL: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+
+    type Constrain = extern "C-unwind" fn(&objc2::runtime::AnyObject, objc2::runtime::Sel, objc2_core_foundation::CGRect, *mut objc2::runtime::AnyObject) -> objc2_core_foundation::CGRect;
+
+    extern "C-unwind" fn anywhere(this: &objc2::runtime::AnyObject, cmd: objc2::runtime::Sel, frame: objc2_core_foundation::CGRect, screen: *mut objc2::runtime::AnyObject) -> objc2_core_foundation::CGRect {
+        if std::ptr::from_ref(this) as usize == ORB.load(Relaxed) {
+            return frame;
+        }
+        match NORMAL.get() {
+            // SAFETY: the implementation this method had, with the signature it has.
+            Some(&imp) => unsafe { std::mem::transmute::<usize, Constrain>(imp)(this, cmd, frame, screen) },
+            None => frame,
+        }
+    }
+
+    /// Lets the orb's window go wherever it's put. macOS keeps a window's top below the menu bar, so the window of an
+    /// orb near the middle of the screen, opening upward (most of it clear, above the orb), was pushed down with the
+    /// orb in it: a dragged orb stopped following the pointer and landed short of where it was let go. The menu bar
+    /// stays above it, a level higher, and keeps its clicks. Only this window: the hub and every other window get
+    /// macOS's own answer. (A subclass made at run time, the usual way, makes AppKit stop at launch on macOS 26.)
+    pub fn free(window: &tauri::WebviewWindow) {
+        use objc2::runtime::{AnyObject, Imp};
+        let Ok(ptr) = window.ns_window() else { return };
+        // SAFETY: Moonlet's own NSWindow, on the main thread (setup). Its class gets one method of its own, with the
+        // signature and type encoding of the one it inherits, which still answers for every other window.
+        unsafe {
+            let obj = &*ptr.cast::<AnyObject>();
+            let class = obj.class();
+            let sel = objc2::sel!(constrainFrameRect:toScreen:);
+            let Some(method) = class.instance_method(sel) else { return };
+            if NORMAL.set(method.implementation() as usize).is_err() {
+                return;
+            }
+            ORB.store(ptr as usize, Relaxed);
+            let types = objc2::ffi::method_getTypeEncoding(method);
+            let ours = std::mem::transmute::<Constrain, Imp>(anywhere);
+            let class = std::ptr::from_ref(class).cast_mut();
+            if !objc2::ffi::class_addMethod(class, sel, ours, types).as_bool() {
+                objc2::ffi::class_replaceMethod(class, sel, ours, types);
+            }
+        }
+    }
+
     static X: AtomicI32 = AtomicI32::new(0);
     static Y: AtomicI32 = AtomicI32::new(0);
     static W: AtomicU32 = AtomicU32::new(0);
@@ -1309,6 +1354,8 @@ pub fn run() {
             }
 
             let window = app.get_webview_window("main").expect("main window");
+            #[cfg(target_os = "macos")]
+            mac_frame::free(&window);
             // On Linux the window exists only once it's shown.
             #[cfg(not(target_os = "linux"))]
             window.set_ignore_cursor_events(true)?;
