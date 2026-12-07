@@ -1,5 +1,5 @@
 /**
- * The day your year in review opens (14 December at 10:30, or the first time after it that Moonlet runs). At a calm moment (no
+ * The day your year in review opens (7 December at 10:30, or the first time after it that Moonlet runs). At a calm moment (no
  * agent working or waiting, nothing full screen, not paused or in quiet hours, and you at the computer) the orb reads
  * the year first, so nothing waits on it later, then shows Moonlet's card with the cheering moonlet and a chime. A
  * few seconds on, the hub opens on it by itself. Both happen once; after that it waits on Overview

@@ -4,7 +4,7 @@ import { Html } from "../ui";
 import { stars } from "../viz";
 import { season, seenKey } from "./year";
 
-/** The way into your year: at the top of Overview from 14 December to 15 January, and in History after that. */
+/** The way into your year: at the top of Overview from 7 December to 15 January, and in History after that. */
 export function WrappedBanner({ where, onOpen }: { where: "overview" | "history"; onOpen: () => void }) {
   const s = season();
   if (!s.ready || (where === "overview" ? !s.open : s.open)) return null;
@@ -16,7 +16,7 @@ export function WrappedBanner({ where, onOpen }: { where: "overview" | "history"
       <div className="wr-banner-t">
         <div className="t-lbl">Your {s.year} recap</div>
         <div className="wr-banner-h">Your year with your agents</div>
-        <p>{seen ? "Watch it again, or share your card." : "Every agent, the whole year, in a few slides. Made on your computer."}</p>
+        <p>{seen ? "Watch it again, or share your card." : "Every agent, the whole year, in a few slides."}</p>
       </div>
       <button className="btn solid" onClick={onOpen}>
         {seen ? "Watch again" : "Watch"}

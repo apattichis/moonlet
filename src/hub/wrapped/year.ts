@@ -1,6 +1,6 @@
 /**
  * Moonlet Wrapped: your year with your agents, as the core reads it from the agents' own logs on this computer
- * (src-tauri/src/wrapped.rs, docs/plans/2026-12-05-wrapped-design.md). It opens on 14 December at 10:30, your computer's time, stays at the top of
+ * (src-tauri/src/wrapped.rs, docs/plans/2026-12-05-wrapped-design.md). It opens on 7 December at 10:30, your computer's time, stays at the top of
  * Overview until 15 January, and then waits in History until the next one.
  */
 import { invoke } from "@tauri-apps/api/core";
@@ -91,7 +91,7 @@ const inApp = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in wi
 /** The first year there is a Wrapped for. */
 const FIRST_YEAR = 2026;
 
-/** Today; in a development build, the day `moonlet.dev.today` (or `?today=`) names, to try 14 December early. */
+/** Today; in a development build, the day `moonlet.dev.today` (or `?today=`) names, to try 7 December early. */
 export function today(): Date {
   const fake = import.meta.env.DEV && typeof localStorage !== "undefined" ? (localStorage.getItem("moonlet.dev.today") ?? new URLSearchParams(location.search).get("today")) : null;
   const d = fake ? new Date(`${fake}T12:00:00`) : new Date();
@@ -101,14 +101,14 @@ export function today(): Date {
 export interface Season {
   /** The year it's about. */
   year: number;
-  /** 14 December at 10:30 to 15 January: at the top of Overview, and it can open by itself once. */
+  /** 7 December at 10:30 to 15 January: at the top of Overview, and it can open by itself once. */
   open: boolean;
-  /** There's one to watch (from the first 14 December on). */
+  /** There's one to watch (from the first 7 December on). */
   ready: boolean;
 }
 
-/** It opens on 14 December at 10:30, by the clock of the computer it runs on. */
-const OPENS_DAY = 14;
+/** It opens on 7 December at 10:30, by the clock of the computer it runs on. */
+const OPENS_DAY = 7;
 const OPENS_MINUTE = 10 * 60 + 30;
 
 export function season(now = today()): Season {

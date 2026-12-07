@@ -393,7 +393,6 @@ function words(f: Facts) {
   const t = f.typed;
   const small = (word: string, v: number) => `<div><b>${n(v, v.toLocaleString("en-US"))}</b><span>${word}</span></div>`;
   const mini = `<div class="wr-mini ${a(4)}">${small("please", t.please)}${small("thanks", t.thanks)}${small("wtf", t.wtf)}${small("why", t.why)}</div>`;
-  const counted = note(`Counted on your computer from ${t.prompts.toLocaleString("en-US")} prompts. What you typed never left it.`);
   const [go, ...more] = f.goTos;
   if (!go) {
     const quip = t.please >= t.wtf * 2 ? "Mostly polite, then." : t.wtf > t.please ? "More wtf than please. Fair enough." : "About even, honestly.";
@@ -402,7 +401,7 @@ function words(f: Facts) {
       f,
       `${mascot("curious", "wr-words-m")}<div class="wr-body wr-high"><div class="wr-k ${a(0)}">What you typed</div><div class="wr-t ${a(0.4)}">You said</div>
       <div class="wr-duel ${a(1)}"><div class="wr-please"><b>${n(t.please, t.please.toLocaleString("en-US"))}</b><span>please</span></div><div class="wr-wtf"><b>${n(t.wtf, t.wtf.toLocaleString("en-US"))}</b><span>wtf</span></div></div>
-      <div class="wr-s ${a(2)}">${esc(quip)}</div></div>${counted}`,
+      <div class="wr-s ${a(2)}">${esc(quip)}</div></div>`,
     );
   }
   // The same message again and again, fading up the thread: what sending it hundreds of times looks like.
@@ -421,7 +420,7 @@ function words(f: Facts) {
             .join("")}</div>`
         : ""
     }
-    ${mini}</div>${counted}`,
+    ${mini}</div>`,
   );
 }
 
@@ -432,7 +431,7 @@ function sky(f: Facts) {
     f,
     `<div class="wr-art wr-sky-at">${skyRing(f, 300)}<div class="wr-sky-n ${a(3.4)}">${n(f.activeDays, String(f.activeDays))}<span>days</span></div></div>
     <div class="wr-body"><div class="wr-k ${a(0)}">Your sky</div><div class="wr-t ${a(0.4)}">A star for every day</div>
-    <div class="wr-s ${a(3.6)}">Each one is a day you worked with your agents, brighter for the longer ones. Nobody else's looks like this.</div>${joined ? `<div class="wr-s wr-dim ${a(4)}">${esc(joined)}</div>` : ""}</div>`,
+    <div class="wr-s ${a(3.6)}">Each one is a day you worked with your agents, brighter for the longer ones.</div>${joined ? `<div class="wr-s wr-dim ${a(4)}">${esc(joined)}</div>` : ""}</div>`,
   );
 }
 
@@ -441,9 +440,8 @@ export function card(f: Facts, look: Look) {
   const post = look.fmt === "post";
   const h = f.hours >= 10 ? Math.round(f.hours).toLocaleString("en-US") : (Math.round(f.hours * 10) / 10).toLocaleString("en-US");
   const stat = (v: string, l: string) => `<div class="wc-stat"><b>${esc(v)}</b><span>${esc(l)}</span></div>`;
-  const left = look.hideNames
-    ? `<div class="wc-col"><div class="wc-k">Top models</div>${f.models.map((m, i) => `<div class="wc-li"><span>${i + 1}</span>${esc(m.name)}</div>`).join("")}</div>`
-    : `<div class="wc-col"><div class="wc-k">Top projects</div>${f.projects.slice(0, post ? 3 : 5).map((p, i) => `<div class="wc-li"><span>${i + 1}</span>${esc(p.name)}</div>`).join("")}</div>`;
+  // Made to be shared, so it names models, never projects.
+  const left = `<div class="wc-col"><div class="wc-k">Top models</div>${f.models.slice(0, 3).map((m, i) => `<div class="wc-li"><span>${i + 1}</span>${esc(m.name)}</div>`).join("")}</div>`;
   const right = `<div class="wc-col"><div class="wc-k">My agents</div>${f.agents.map((x) => `<div class="wc-li"><i style="background:${AGENT_COLOR[x.id]}"></i>${esc(AGENT_NAMES[x.id])}<em>${pct(x.share)}</em></div>`).join("")}</div>`;
   const facts = [
     `<div class="wc-fact"><span>My type</span><b>${esc(f.persona.name)}</b></div>`,
