@@ -230,7 +230,8 @@ shot after-escape
 # in the hub: past the welcome page, Agents, Claude Code's Settings, then the switch. Each found as a screen reader
 # finds it, and clicked with the real pointer.
 tap() { # tap <name> [rightmost | a role]: one click on what's named so in Moonlet's windows, the leftmost by default
-  "$M" named "$1" > /tmp/u/named
+  # A window that has just opened takes a moment before a screen reader can read it: up to 6 seconds.
+  for _ in $(seq 1 12); do "$M" named "$1" > /tmp/u/named; grep -q '^none' /tmp/u/named || break; sleep 0.5; done
   echo "      '$1': $(tr '\n' ';' < /tmp/u/named)"
   local order=head role=" "; [ "${2:-}" = rightmost ] && order=tail
   [[ "${2:-}" == AX* ]] && role=" $2 "
@@ -353,6 +354,15 @@ if [ "$CODEX_APP" != none ]; then
   shot codex-opened
   check "clicking a Codex app chat brings $WANT forward" "[ \"\$(front)\" = \"$WANT\" ]"
 fi
+# With ChatGPT installed too, macOS may give codex:// links to it. A chat Moonlet knows runs in the Codex app opens in
+# it by name (open -a), and the Codex app takes the link.
+if [ -d /Applications/Codex.app ]; then
+  finder
+  open -a /Applications/Codex.app "codex://threads/$CX"
+  within "[ \"\$(front)\" = Codex ]" 10
+  shot codex-by-name
+  check "asked by name, the Codex app takes its own chat's link" "[ \"\$(front)\" = Codex ]"
+fi
 
 # --- Codex already open when its hooks changed (its app runs for days): the Agents page says to quit it with ⌘Q,
 # since closing its window keeps it running. A program named codex, started before the change.
@@ -380,14 +390,15 @@ sleep 1.5
 open -a Terminal; sleep 2
 keys 'key code 3 using {control down, command down}'
 within "[ \"\$(\"$M\" fullscreen | cut -d' ' -f1)\" = yes ]" 8
-echo "      full screen as macOS says it: $("$M" fullscreen)"
+echo "      full screen, by its window: $("$M" fullscreen)"
+check "Terminal is full screen" "[ \"\$(\"$M\" fullscreen | cut -d' ' -f1)\" = yes ]"
 shot full-screen
 quiet() { printf '{"hook_event_name":"%s","session_id":"%s","cwd":"/tmp/%s","transcript_path":"/tmp/u/%s.jsonl"%s}' "$1" "$2" "$3" "$3" "${4:-}" | "$EXE" hook claude > /dev/null; }
 for e in "SessionStart|,\"source\":\"startup\"" "UserPromptSubmit|,\"prompt\":\"Tidy the quiet page\"" "PostToolUse|,\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"a.ts\"}" "Stop|,\"last_assistant_message\":\"Tidied.\",\"background_tasks\":[]"; do
   quiet "${e%%|*}" eeeeeeee-0000-4000-8000-00000000000e quiet "${e#*|}"
 done
 sleep 4
-check "with an app full screen, a finished chat shows no card" "[ \"\$(\"$M\" fullscreen | cut -d' ' -f1)\" = yes ] && [ \$(says 'cards [^;]*eeeeeeee') -eq 0 ]"
+check "with an app full screen, a finished chat shows no card" "[ \$(says 'cards [^;]*eeeeeeee') -eq 0 ]"
 keys 'key code 3 using {control down, command down}'
 within "[ \"\$(\"$M\" fullscreen | cut -d' ' -f1)\" = no ]" 8
 sleep 1

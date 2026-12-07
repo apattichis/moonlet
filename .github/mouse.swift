@@ -96,9 +96,16 @@ func named(_ label: String) -> [(CGPoint, String, String)] {
 
 switch args[1] {
 case "fullscreen":
-  // What the app in front has put into effect, as macOS tells any app: "yes" when it's full screen or presenting.
-  let shown = NSApplication.shared.currentSystemPresentationOptions
-  print(shown.contains(.fullScreen) || shown.contains(.hideMenuBar) || shown.contains(.hideDock) ? "yes" : "no", shown.rawValue)
+  // "yes" while the app in front has a window over the whole screen, menu bar included (full screen, presenting).
+  let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? -1
+  let screens = NSScreen.screens.map { $0.frame.size }
+  let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+  let full = all.contains {
+    let b = $0[kCGWindowBounds as String] as? [String: Double] ?? [:]
+    return ($0[kCGWindowOwnerPID as String] as? Int32) == pid && ($0[kCGWindowLayer as String] as? Int) == 0
+      && screens.contains { abs($0.width - (b["Width"] ?? 0)) < 1 && abs($0.height - (b["Height"] ?? 0)) < 1 }
+  }
+  print(full ? "yes" : "no", NSWorkspace.shared.frontmostApplication?.localizedName ?? "none")
 case "handler":
   // `handler URL`: the app that opens such links ("none" if no app does).
   print(URL(string: args[2]).flatMap { NSWorkspace.shared.urlForApplication(toOpen: $0)?.path } ?? "none")
