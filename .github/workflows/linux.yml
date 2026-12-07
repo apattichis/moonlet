@@ -50,8 +50,14 @@ jobs:
       - name: Run it with its real hooks
         run: xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- bash .github/linux-check.sh
 
+      - name: The year recap (a scan where this system keeps the logs, every slide and picture in WebKit)
+        if: always()
+        run: bash .github/recap-check.sh
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: linux
-          path: linux-out
+          path: |
+            linux-out
+            recap-out

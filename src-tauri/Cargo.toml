@@ -29,6 +29,9 @@ chrono = "0.4"
 dirs = "7"
 getrandom = "0.3"
 tauri-plugin-updater = "2"
+# Codex keeps its chats in SQLite since its rollout migration (wrapped.rs reads them, never writes). Bundled, so every
+# computer reads the same version without a system library.
+rusqlite = { version = "0.43", features = ["bundled"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # The same ones Tauri brings: which parts of the orb's window catch clicks, and the desktop's windows, keys and idle time.

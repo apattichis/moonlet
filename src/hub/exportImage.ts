@@ -43,7 +43,7 @@ function pageStyles(): Promise<string> {
 
 const images = new Map<string, Promise<string>>();
 
-/** Pictures in the card, swapped for inline copies like the fonts. */
+/** Pictures in the card (Wrapped's moonlet), swapped for inline copies like the fonts. */
 async function inlineImages(host: HTMLElement) {
   await Promise.all(
     Array.from(host.querySelectorAll("img")).map(async (img) => {

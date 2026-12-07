@@ -25,6 +25,7 @@ mod tabs;
 mod tasks;
 mod update;
 mod usage;
+mod wrapped;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -88,6 +89,18 @@ pub fn cli(args: &[String]) -> Option<i32> {
         "connect" | "disconnect" | "status" => {
             system::attach_console();
             Some(admin(args))
+        }
+        // Your year, as the hub's Wrapped gets it (checking its numbers); how long reading the logs took goes to stderr.
+        "wrapped" => {
+            system::attach_console();
+            let (year, to) = wrapped::which_year(chrono::Local::now().date_naive());
+            let started = Instant::now();
+            let logs = wrapped::read_logs(&wrapped::Roots::here(), year);
+            eprintln!("logs read in {:?}", started.elapsed());
+            let prices = prices::Prices::load();
+            let (days, _) = stats::Store::load().summaries(&prices, None);
+            println!("{}", serde_json::to_string(&wrapped::build(&logs, &days, &prices, &to)).unwrap_or_default());
+            Some(0)
         }
         _ => None,
     }
@@ -621,6 +634,23 @@ async fn history(app: AppHandle, from: Option<String>) -> History {
     let inner = core.0.lock().unwrap();
     let (days, unpriced) = inner.stats.summaries(&inner.prices, from.as_deref());
     History { days, unpriced }
+}
+
+/// Your year with your agents (wrapped.rs). The first look reads the agents' logs and takes a while, so it runs on a
+/// worker thread without the core's lock, which it takes only to add Moonlet's own history.
+#[tauri::command]
+async fn wrapped(app: AppHandle, year: Option<i32>) -> Result<wrapped::Year, String> {
+    let (this, today) = wrapped::which_year(chrono::Local::now().date_naive());
+    // A year that's over (History's "Your 2026" later on) counts to its last day.
+    let (year, to) = match year {
+        Some(y) if y < this => (y, format!("{y}-12-31")),
+        _ => (this, today),
+    };
+    let logs = tauri::async_runtime::spawn_blocking(move || wrapped::read_logs(&wrapped::Roots::here(), year)).await.map_err(|e| e.to_string())?;
+    let core = app.state::<Core>();
+    let inner = core.0.lock().unwrap();
+    let (days, _) = inner.stats.summaries(&inner.prices, None);
+    Ok(wrapped::build(&logs, &days, &inner.prices, &to))
 }
 
 #[tauri::command]
@@ -1207,6 +1237,7 @@ pub fn run() {
             quit_app,
             live,
             history,
+            wrapped,
             answer,
             set_approvals,
             update_prices,

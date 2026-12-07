@@ -8,6 +8,7 @@ import { Heading, Jump } from "../sections";
 import { Sky } from "../Sky";
 import { AGENT_NAMES, AGENT_ORDER } from "../../types";
 import { hm, hourName, hoursChart, weekChart } from "../viz";
+import { WrappedBanner } from "../wrapped/Banner";
 
 type Range = "week" | "month" | "all";
 const PARTS = [
@@ -19,7 +20,7 @@ const PARTS = [
 const times = (x: number) => `${x.toFixed(1)}x`;
 const weekday = (d: Date, i: number) => (i === 6 ? "Today" : d.toLocaleDateString("en-GB", { weekday: "short" }));
 
-export function History({ hub }: { hub: Hub }) {
+export function History({ hub, onWrapped }: { hub: Hub; onWrapped: () => void }) {
   const { days } = hub;
   const [range, setRange] = useState<Range>("all");
   const first = days.first?.date;
@@ -52,6 +53,7 @@ export function History({ hub }: { hub: Hub }) {
       </div>
       <Jump parts={PARTS} />
       <div className="bento jumpy">
+        <WrappedBanner where="history" onOpen={onWrapped} />
         <Heading id="flight" title="Your flight" about="One hour of agent work is one hour of flight.">
           <Seg className="sm" value={range} onChange={setRange} options={[["week", "Week"], ["month", "Month"], ["all", "All time"]]} />
         </Heading>

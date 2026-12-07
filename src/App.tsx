@@ -20,6 +20,7 @@ import { followCore, isTauri, refreshPrices, toSession, usageOf, type CoreSessio
 import { inQuietHours, isPaused, pauseNotifications, readPrefs, setPref, usePrefs, type Corner, type Prefs } from "./prefs";
 import { warmMascot } from "./mascot";
 import { STREAK_FROM, untilMidnight, useNudges } from "./nudges";
+import { useWrappedMoment } from "./wrappedMoment";
 import { useAutoUpdate } from "./updates";
 import { lookNow, useClaudeLimits } from "./limitsCheck";
 import { endedOn, questionFor } from "./asks";
@@ -103,6 +104,7 @@ export default function App() {
   const notices = useMemo(() => state.notices.filter((n) => n.kind === "nudge" || shown[n.agent] !== false), [state.notices, shown]);
   // At most one quiet nudge a day, a Monday recap and news of a new medal (src/nudges.ts).
   useNudges(dispatch, { sessions: state.sessions, notices: state.notices, usage: state.usage, doneToday: state.doneToday, agentMsToday: state.agentMsToday });
+  useWrappedMoment(dispatch, state.sessions);
   useAutoUpdate(dispatch);
   // A moment with the day's first finished task, and the trail the orb's moonlets wear (src/streak.ts).
   const { ledger: streak, moment, hold: holdMoment, dismiss: endMoment, refresh: refreshStreak, countsToday } = useStreak({ doneToday: state.doneToday, busy: open || dragging || reanchoring });

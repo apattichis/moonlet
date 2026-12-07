@@ -25,6 +25,8 @@ import { SPRITE } from "./sprite";
 import { Html, Icon, WebLink } from "./ui";
 import { dateKey } from "./model";
 import { useHub, type Hub } from "./useHub";
+import { Wrapped } from "./wrapped/Wrapped";
+import { ONBOARDING_KEY, season, seenKey } from "./wrapped/year";
 
 type Page = "overview" | "history" | "progress" | "agents" | "settings" | "welcome";
 /** Now, what happened, what you're building toward, then the setup: settings last, as in every desktop app. */
@@ -42,8 +44,10 @@ const CELEBRATE_AFTER_MS = 700;
 
 const toPage = (asked: string | null | undefined): Page => (asked && PAGES.includes(asked) ? (asked as Page) : "overview");
 
-/** The page to open on: set by the core when it opens the hub, or `?page=` in the browser preview. */
-const initialPage = () => toPage((window as unknown as { __MOONLET_PAGE__?: string }).__MOONLET_PAGE__ ?? new URLSearchParams(location.search).get("page"));
+/** What the hub was opened for: set by the core when it opens the hub, or `?page=` in the browser preview. */
+const asked = () => (window as unknown as { __MOONLET_PAGE__?: string }).__MOONLET_PAGE__ ?? new URLSearchParams(location.search).get("page");
+/** The page to open on. "wrapped" (your year in review) opens over Overview. */
+const initialPage = () => toPage(asked());
 
 /** One tooltip per tile, kept inside the tile's edges. Delegated, so pictures drawn later get it too. */
 function useTileTips() {
@@ -113,6 +117,17 @@ export function HubApp() {
   const [page, setPage] = useState<Page>(initialPage);
   // After the welcome: the short look around (Tour.tsx), before the hub opens.
   const [touring, setTouring] = useState<"welcome" | "settings" | null>(null);
+  // While the welcome and its tour are on, the orb holds its year-recap card (wrappedMoment.ts).
+  useEffect(() => {
+    if (page !== "welcome") return;
+    const mark = () => localStorage.setItem(ONBOARDING_KEY, String(Date.now()));
+    mark();
+    const t = setInterval(mark, 60_000);
+    return () => {
+      clearInterval(t);
+      localStorage.removeItem(ONBOARDING_KEY);
+    };
+  }, [page]);
   const main = useRef<HTMLElement>(null);
   // Every page opens at its top, however far down the last one was.
   useLayoutEffect(() => {
@@ -120,6 +135,9 @@ export function HubApp() {
   }, [page]);
   // The share studio: your week, or one medal.
   const [studio, setStudio] = useState<{ medal?: Medal } | null>(null);
+  // Your year in review, over the page (src/hub/wrapped): the year it's about.
+  const [wrapped, setWrapped] = useState<number | null>(() => (asked() === "wrapped" ? season().year : null));
+  const openWrapped = () => setWrapped(season().year);
   useTileTips();
   // Ambient motion (orbits, stars, the live ping, a waiting glow) runs only while an agent works or waits
   // and the hub is in front; otherwise the hub holds still and draws nothing (src/motion.ts). The welcome is
@@ -167,14 +185,14 @@ export function HubApp() {
   const list = useMemo(() => medals(hub.days, prefs, streak), [hub.days, prefs, streak]);
   const [party, setParty] = useState<{ keys: string[]; first: boolean } | null>(null);
   useEffect(() => {
-    if (!attention || page === "welcome" || party || studio || !hub.days.all.length) return;
+    if (!attention || page === "welcome" || party || studio || wrapped !== null || !hub.days.all.length) return;
     // A beat after the page has drawn: a page and confetti in the same frame would cost the moment its start.
     const t = setTimeout(() => {
       const keys = unseen(list);
       if (keys.length) setParty({ keys, first: localStorage.getItem("moonlet.medals.seen") === null });
     }, CELEBRATE_AFTER_MS);
     return () => clearTimeout(t);
-  }, [attention, page, list, party, studio, hub.days.all.length]);
+  }, [attention, page, list, party, studio, wrapped, hub.days.all.length]);
   useEffect(warmMascot, []);
   const endParty = () => {
     markSeen(list);
@@ -188,7 +206,10 @@ export function HubApp() {
     if (!isTauri) return;
     // The window was created hidden; show it once the first frame is drawn.
     requestAnimationFrame(() => requestAnimationFrame(() => void invoke("hub_drawn").catch(() => getCurrentWindow().show())));
-    const off = listen<string>("hub:navigate", (e) => setPage(toPage(e.payload)));
+    const off = listen<string>("hub:navigate", (e) => {
+      setPage(toPage(e.payload));
+      if (e.payload === "wrapped") setWrapped(season().year);
+    });
     return () => void off.then((f) => f());
   }, []);
 
@@ -215,7 +236,16 @@ export function HubApp() {
         <div className="drag full" data-tauri-drag-region />
         {controls}
         {touring ? (
-          <Tour offer={touring === "welcome"} onDone={() => { setPage(touring === "settings" ? "settings" : "overview"); setTouring(null); }} />
+          <Tour
+            offer={touring === "welcome"}
+            onDone={() => {
+              setPage(touring === "settings" ? "settings" : "overview");
+              setTouring(null);
+              // Installed in the season: from the welcome's tour straight into your year.
+              const s = season();
+              if (touring === "welcome" && s.open && s.ready && !localStorage.getItem(seenKey(s.year))) setWrapped(s.year);
+            }}
+          />
         ) : (
           <FirstRun hub={hub} onDone={() => setTouring("welcome")} />
         )}
@@ -255,14 +285,15 @@ export function HubApp() {
         <div className="drag" data-tauri-drag-region />
         {controls}
         <div className="main-in" key={page}>
-          {page === "overview" && <Overview hub={hub} prefs={prefs} theme={theme} streak={streak} list={list} attention={attention} onShare={() => setStudio({})} onGo={setPage} />}
-          {page === "history" && <History hub={hub} />}
+          {page === "overview" && <Overview hub={hub} prefs={prefs} theme={theme} streak={streak} list={list} attention={attention} onShare={() => setStudio({})} onGo={setPage} onWrapped={openWrapped} />}
+          {page === "history" && <History hub={hub} onWrapped={openWrapped} />}
           {page === "progress" && <Progress hub={hub} prefs={prefs} streak={streak} list={list} onShareMedal={(medal) => setStudio({ medal })} onGo={setPage} />}
           {page === "agents" && <Agents hub={hub} prefs={prefs} />}
           {page === "settings" && <Settings theme={theme} hub={hub} attention={attention} onTour={() => { setTouring("settings"); setPage("welcome"); }} />}
         </div>
       </main>
       {studio && <ShareStudio hub={hub} prefs={prefs} dark={theme === "dark"} medal={studio.medal} onClose={() => setStudio(null)} />}
+      {wrapped !== null && <Wrapped year={wrapped} prefs={prefs} attention={attention} onClose={() => setWrapped(null)} />}
       {party && <Celebrate list={list} keys={party.keys} first={party.first} sound={soundNow(prefs)} onShare={(medal) => setStudio({ medal })} onSeeAll={() => setPage("progress")} onClose={endParty} />}
     </div>
   );

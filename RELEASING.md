@@ -25,7 +25,7 @@ Moonlet updates itself from GitHub Releases. Each release carries the installers
    - `TAURI_SIGNING_PRIVATE_KEY`: the contents of `moonlet.key`
    - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: its password
 
-4. **Release from the public repository.** The updater downloads `https://github.com/apattichis/moonlet/releases/latest/download/latest.json` without signing in, and the README's download links point at the same releases. To move them, change `ENDPOINT` in `src-tauri/src/update.rs`, the endpoint in `src-tauri/tauri.conf.json`, `REPO` in `src/links.ts` and the links in the README.
+4. **Release from the public repository.** The updater downloads `https://github.com/apattichis/moonlet/releases/latest/download/latest.json` without signing in, and the README's download links point at the same releases. To move them, change `ENDPOINT` in `src-tauri/src/update.rs`, the endpoint in `src-tauri/tauri.conf.json`, `REPO` in `src/links.ts`, `SITE` in `src/hub/wrapped/slides.ts` and the links in the README.
 
 5. **The repository's page.** In Settings, the description and the social preview:
 

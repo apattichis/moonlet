@@ -16,6 +16,7 @@ import { makePulse, orb, stars } from "../viz";
 import { Moon } from "../../components/Moon";
 import { daysLeft, toNextTrail } from "../../streak";
 import { Freeze } from "./Progress";
+import { WrappedBanner } from "../wrapped/Banner";
 
 const greeting = () => {
   const h = new Date().getHours();
@@ -35,10 +36,12 @@ interface Props {
   attention: boolean;
   onShare: () => void;
   onGo: (page: Go) => void;
+  /** Your year in review (src/hub/wrapped). */
+  onWrapped: () => void;
 }
 
 /** Now: what your agents are doing, one quiet line about today, and the few things worth acting on. */
-export function Overview({ hub, prefs, theme, streak, list, attention, onShare, onGo }: Props) {
+export function Overview({ hub, prefs, theme, streak, list, attention, onShare, onGo, onWrapped }: Props) {
   const { live, days } = hub;
   const now = useNow(30_000);
   // Stars only over the open sky to the right of the number, never behind the words.
@@ -102,6 +105,7 @@ export function Overview({ hub, prefs, theme, streak, list, attention, onShare, 
         </button>
       </header>
       <div className="bento">
+        <WrappedBanner where="overview" onOpen={onWrapped} />
         <section className="tile hero s4">
           <Html html={sky} />
           <div className="hero-top">

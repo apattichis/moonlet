@@ -205,6 +205,18 @@ impl Reader {
         self.since.is_some_and(|since| time(entry).is_none_or(|at| at < since))
     }
 
+    /// One line's tokens, already parsed: the same counting as `read`, for the year's look back (wrapped.rs),
+    /// which reads the lines itself because it also needs their times and prompts.
+    pub fn tokens_in(&mut self, agent: Agent, entry: &Value) -> Vec<(String, Tokens)> {
+        let mut batch = Batch::default();
+        match agent {
+            Agent::Claude => self.claude_line(entry, &mut batch),
+            Agent::Codex => self.codex_line(entry, &mut batch),
+            Agent::Cursor => {}
+        }
+        batch.tokens
+    }
+
     pub fn read(&mut self, agent: Agent, path: &Path) -> Batch {
         let len = std::fs::metadata(path).map_or(0, |m| m.len());
         if len < self.offset {

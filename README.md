@@ -85,6 +85,12 @@ Install Moonlet for me from https://github.com/apattichis/moonlet
    Codex, remind me to type /hooks in Codex and trust Moonlet's hooks.
 ```
 
+## Your year, recapped
+
+On 15 December, Moonlet tells the story of your year with your agents: your hours as trips to the Moon, your top projects and models, your biggest day, when you work, what you typed most, the kind of builder you are, and a card anyone can read. It reads the agents' own logs on your computer, so it covers the whole year, even the months before you installed Moonlet.
+
+![Four cards from a year recap: 865 hours of agent work, 35.5 million words written, the prompt you typed most, and a summary card to share](design/screens/recap.png)
+
 ## Privacy
 
 Everything Moonlet knows stays on your computer. It has no account and sends nothing; it only downloads public model prices and its own updates. It can't approve anything unless you turn that on for an agent.
