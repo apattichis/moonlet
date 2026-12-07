@@ -243,7 +243,7 @@ export function TrailStage({ id, theme, size = 188 }: { id: TrailId; theme: Them
     );
   };
   return (
-    <svg ref={ref} className="tr-stage" width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
+    <svg ref={ref} className="trail-mark" width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
       <defs>
         <radialGradient id={`${gid}-b`} cx="34%" cy="24%" r="86%">
           <stop offset="0" stopColor={t.b0} />

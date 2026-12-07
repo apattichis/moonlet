@@ -58,7 +58,7 @@ export function Stories({ notes, attention, onGo }: { notes: Insight[]; attentio
         </button>
         <div className="st-t">
           <div className="st-k">{n.kicker}</div>
-          <div className="st-h">{n.title}</div>
+          <div className="st-title">{n.title}</div>
           <div className="st-s">{n.sub}</div>
           {n.action && (
             <button className="btn ghost sm" onClick={stop(() => onGo(n.action!.page))}>
