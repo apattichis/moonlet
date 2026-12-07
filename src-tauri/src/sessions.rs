@@ -1161,14 +1161,17 @@ pub fn on_hook(app: &AppHandle, agent: Agent, event: &Value, host: Option<Host>,
         let _ = app.emit("moonlet:removed", id);
         return;
     }
-    // A late event from a session that already ended (each hook is its own process, so Cursor's stop can land
-    // after its sessionEnd): its tokens still count, but it doesn't come back as a live session.
-    if !inner.sessions.contains_key(id) && name != "SessionStart" && inner.ended.iter().any(|e| e.id == id) {
-        if name == "Stop" && event.get("tokens").is_some() {
-            let model = event["model"].as_str().unwrap_or(agent.id()).to_owned();
-            inner.apply(id, agent, hook_tokens(event, &model), now);
+    // An event from a session that already ended: a late one (each hook is its own process, so Cursor's stop can land
+    // after its sessionEnd) counts its tokens but doesn't bring it back; a new start or prompt does (`brings_back`).
+    if !inner.sessions.contains_key(id) && inner.ended.iter().any(|e| e.id == id) {
+        if !brings_back(name) {
+            if name == "Stop" && event.get("tokens").is_some() {
+                let model = event["model"].as_str().unwrap_or(agent.id()).to_owned();
+                inner.apply(id, agent, hook_tokens(event, &model), now);
+            }
+            return;
         }
-        return;
+        inner.ended.retain(|e| e.id != id);
     }
     let session = inner.sessions.entry(id.to_owned()).or_insert_with(|| new_session(id, agent, event, now));
     session.last_seen = now;
@@ -1698,9 +1701,25 @@ fn sweep(app: &AppHandle) {
     }
 }
 
+/// Whether an event starts an ended session again: a new start, or a new prompt. Codex ends a chat it has put aside
+/// (its app does after about half an hour without a message) and carries on in it later with a prompt and no start,
+/// so each turn after was lost: no working, no finished card.
+fn brings_back(name: &str) -> bool {
+    matches!(name, "SessionStart" | "UserPromptSubmit")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_ended_chat_comes_back_with_a_new_prompt_but_not_with_a_late_event() {
+        assert!(brings_back("UserPromptSubmit"), "Codex carries on in a chat it ended, with a prompt and no start");
+        assert!(brings_back("SessionStart"));
+        for late in ["Stop", "PostToolUse", "SessionEnd", "Interrupt", "PermissionRequest", "Notification"] {
+            assert!(!brings_back(late), "{late} after the end is a late one");
+        }
+    }
 
     #[test]
     fn the_pulse_holds_still_and_fades_evenly() {
