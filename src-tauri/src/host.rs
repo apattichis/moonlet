@@ -1003,6 +1003,19 @@ mod unix {
     }
 }
 
+/// The Mac app a session runs in (its bundle), while it still runs. Elsewhere none.
+pub fn app_bundle(host: &Host) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        (host.pid != 0).then(|| mac::app(host.pid)).flatten()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = host;
+        None
+    }
+}
+
 /// The app bundle a Mac program belongs to: "/Applications/Ghostty.app" for ".../Ghostty.app/Contents/MacOS/ghostty".
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn bundle_of(program: &str) -> Option<&str> {

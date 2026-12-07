@@ -36,8 +36,9 @@ rusqlite = { version = "0.43", features = ["bundled"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 # Already in the build through Tauri: handing the keys back to the app you were in, as it was left, and whether the
 # app in front is full screen.
-objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "libc", "NSRunningApplication", "NSApplication", "NSResponder"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "libc", "NSRunningApplication", "NSWorkspace"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFArray", "CFDictionary", "CFNumber", "CFString", "CFCGTypes"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGWindow", "CGDirectDisplay", "CGGeometry", "CGError"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # The same ones Tauri brings: which parts of the orb's window catch clicks, and the desktop's windows, keys and idle time.

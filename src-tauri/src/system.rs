@@ -52,19 +52,56 @@ pub fn busy() -> bool {
     {
         crate::linux::full_screen()
     }
-    // What the app in front has put into effect: full screen, or a presentation's hidden menu bar and Dock. AppKit
-    // answers on the main thread only (the `busy` command takes it there).
     #[cfg(target_os = "macos")]
     {
-        use objc2_app_kit::{NSApplication, NSApplicationPresentationOptions as Shown};
-        objc2::MainThreadMarker::new().is_some_and(|main| {
-            NSApplication::sharedApplication(main)
-                .currentSystemPresentationOptions()
-                .intersects(Shown::FullScreen | Shown::HideMenuBar | Shown::HideDock | Shown::DisableProcessSwitching)
-        })
+        mac_full_screen()
     }
     #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     false
+}
+
+/// The app in front has a window over a whole screen, menu bar included: full screen, a presentation or a game. A
+/// window only made as big as it goes stops at the menu bar. Asked of the window server, which needs no permission.
+#[cfg(target_os = "macos")]
+fn mac_full_screen() -> bool {
+    use objc2_app_kit::NSWorkspace;
+    use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGRect};
+    use objc2_core_graphics::{
+        CGDisplayBounds, CGError, CGGetActiveDisplayList, CGRectMakeWithDictionaryRepresentation, CGWindowListCopyWindowInfo,
+        CGWindowListOption, kCGNullWindowID, kCGWindowBounds, kCGWindowLayer, kCGWindowOwnerPID,
+    };
+    let Some(front) = NSWorkspace::sharedWorkspace().frontmostApplication() else { return false };
+    let pid = i64::from(front.processIdentifier());
+    if pid <= 0 || pid == i64::from(std::process::id()) {
+        return false;
+    }
+    let mut ids = [0u32; 16];
+    let mut count = 0u32;
+    // SAFETY: room for 16 screens, and where to write how many there are.
+    if unsafe { CGGetActiveDisplayList(16, ids.as_mut_ptr(), &mut count) } != CGError::Success {
+        return false;
+    }
+    let screens: Vec<CGRect> = ids[..(count as usize).min(16)].iter().map(|&id| CGDisplayBounds(id)).collect();
+    let Some(list) = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements, kCGNullWindowID) else {
+        return false;
+    };
+    // SAFETY: the window server's list is of dictionaries keyed by strings.
+    let windows: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(list) };
+    let number = |w: &CFDictionary<CFString, CFType>, key: &CFString| w.get(key).and_then(|v| v.downcast::<CFNumber>().ok()).and_then(|n| n.as_i64());
+    let covers = |a: CGRect, b: CGRect| {
+        (a.origin.x - b.origin.x).abs() < 1.0 && (a.origin.y - b.origin.y).abs() < 1.0 && (a.size.width - b.size.width).abs() < 1.0 && (a.size.height - b.size.height).abs() < 1.0
+    };
+    // SAFETY: the window server's own keys, which live as long as the program.
+    let (owner, layer, bounds) = unsafe { (kCGWindowOwnerPID, kCGWindowLayer, kCGWindowBounds) };
+    windows.iter().any(|w| {
+        if number(&w, owner) != Some(pid) || number(&w, layer) != Some(0) {
+            return false;
+        }
+        let Some(dict) = w.get(bounds).and_then(|v| v.downcast::<CFDictionary>().ok()) else { return false };
+        let mut rect = CGRect::default();
+        // SAFETY: a window's bounds dictionary, read into a rect on the stack.
+        unsafe { CGRectMakeWithDictionaryRepresentation(Some(&*dict), &mut rect) } && screens.iter().any(|&s| covers(s, rect))
+    })
 }
 
 /// How long since the last keyboard or mouse input, when the system says (ms). Moonlet's own cards wait
@@ -108,6 +145,17 @@ fn hid_idle_ms(ioreg: &str) -> Option<u64> {
 /// Open a folder in the file browser, or in VS Code when `in_editor` and it's installed (a session's project).
 pub fn open_folder(dir: &Path, in_editor: bool) -> Result<(), String> {
     launch(dir, if in_editor { vscode() } else { None })
+}
+
+/// Open a chat's link in the app it runs in, when that's known (a Mac app's bundle): with the Codex app and ChatGPT
+/// both installed, a codex:// link would otherwise open in whichever macOS picks.
+pub fn open_link_in(link: &str, app: Option<&str>) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    if let Some(app) = app {
+        return Command::new("open").args(["-a", app, link]).spawn().map(drop).map_err(|e| format!("Couldn't open the chat: {e}"));
+    }
+    let _ = app;
+    open_link(link)
 }
 
 /// Open a link in the app it belongs to.

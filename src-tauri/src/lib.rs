@@ -852,7 +852,7 @@ async fn open_project(app: AppHandle, id: String) -> Result<(), String> {
             return Ok(());
         }
         target.host.as_ref().map(|h| host::focus_app(h, &target.project));
-        return system::open_link(&link);
+        return system::open_link_in(&link, target.host.as_ref().and_then(host::app_bundle).as_deref());
     }
     if paths::test_dir().is_some() {
         // The same choice as below, without bringing anything forward.
@@ -915,14 +915,7 @@ fn open_data_folder() -> Result<(), String> {
 
 /// A full-screen app or a presentation is in front.
 #[tauri::command]
-fn busy(app: AppHandle) -> bool {
-    // On a Mac AppKit answers it, on the main thread only.
-    #[cfg(target_os = "macos")]
-    if objc2::MainThreadMarker::new().is_none() {
-        let (tx, rx) = std::sync::mpsc::channel();
-        return app.run_on_main_thread(move || drop(tx.send(system::busy()))).is_ok() && rx.recv_timeout(Duration::from_millis(500)).unwrap_or(false);
-    }
-    let _ = app;
+fn busy() -> bool {
     system::busy()
 }
 
