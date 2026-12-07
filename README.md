@@ -13,7 +13,8 @@ They circle it as little moons, and it taps you the moment one needs you.
 </p>
 
 <sub><img src="src/assets/brands/claude.svg" height="14" alt=""> Claude Code &nbsp;·&nbsp; <img src="src/assets/brands/codex.png" height="14" alt=""> Codex &nbsp;·&nbsp; <img src="src/assets/brands/grok-build.png" height="14" alt=""> Grok Build &nbsp;·&nbsp; more coming soon</sub><br>
-<sub>Free and open source. On a Mac? Your agent can <a href="#set-it-up-with-your-agent">build it for you</a> until Apple signs it.</sub>
+<sub>Free and open source. On a Mac? Your agent can <a href="#set-it-up-with-your-agent">build it for you</a> until Apple signs it.</sub><br>
+<sub>New: your 2026 recap, your whole year with your agents in a few slides.</sub>
 
 <br>
 
@@ -85,11 +86,11 @@ Install Moonlet for me from https://github.com/apattichis/moonlet
    Codex, remind me to type /hooks in Codex and trust Moonlet's hooks.
 ```
 
-## Your year, recapped
+## Then it made me a recap of my year
 
-On 15 December, Moonlet tells the story of your year with your agents: your hours as trips to the Moon, your top projects and models, your biggest day, when you work, what you typed most, the kind of builder you are, and a card anyone can read. It reads the agents' own logs on your computer, so it covers the whole year, even the months before you installed Moonlet.
+Every December it tells the story of my year with my agents: my hours as trips to the Moon, my biggest day, when I work, what I typed most, the kind of builder I am, and a card I can share. It reads the agents' own logs on my computer, so it covers the whole year, even the months before I installed Moonlet.
 
-![Four cards from a year recap: 865 hours of agent work, 35.5 million words written, the prompt you typed most, and a summary card to share](design/screens/recap.png)
+![Four cards from a year recap: the hours of agent work as trips to the Moon, the words they wrote, the prompt typed most, and a card to share](design/screens/recap.png)
 
 ## Privacy
 
