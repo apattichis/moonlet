@@ -26,7 +26,7 @@ import { Html, Icon, WebLink } from "./ui";
 import { dateKey } from "./model";
 import { useHub, type Hub } from "./useHub";
 import { Wrapped } from "./wrapped/Wrapped";
-import { ONBOARDING_KEY, season, seenKey } from "./wrapped/year";
+import { ENOUGH_DAYS, loadYear, ONBOARDING_KEY, season, seenKey } from "./wrapped/year";
 
 type Page = "overview" | "history" | "progress" | "agents" | "settings" | "welcome";
 /** Now, what happened, what you're building toward, then the setup: settings last, as in every desktop app. */
@@ -241,9 +241,12 @@ export function HubApp() {
             onDone={() => {
               setPage(touring === "settings" ? "settings" : "overview");
               setTouring(null);
-              // Installed in the season: from the welcome's tour straight into your year.
+              // Installed in the season: from the welcome's tour straight into your year, when there's a year to show
+              // (a first install with little history gets no "not enough yet" before it has started).
               const s = season();
-              if (touring === "welcome" && s.open && s.ready && !localStorage.getItem(seenKey(s.year))) setWrapped(s.year);
+              if (touring === "welcome" && s.open && s.ready && !localStorage.getItem(seenKey(s.year))) {
+                void loadYear(s.year).then((y) => y.days.length >= ENOUGH_DAYS && !localStorage.getItem(seenKey(s.year)) && setWrapped(s.year), () => {});
+              }
             }}
           />
         ) : (

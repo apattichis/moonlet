@@ -12,14 +12,12 @@ import { isTauri } from "./live";
 import { inQuietHours, isPaused, readPrefs } from "./prefs";
 import type { Action } from "./store";
 import type { Session } from "./types";
-import { announcedKey, onboarding, season, seenKey, type Year } from "./hub/wrapped/year";
+import { announcedKey, ENOUGH_DAYS, onboarding, season, seenKey, type Year } from "./hub/wrapped/year";
 
 const FIRST_LOOK_MS = 20_000;
 const EVERY_MS = 60_000;
 /** The card's moment before the hub opens. */
 const THEN_OPEN_MS = 5_000;
-/** A year with fewer working days than this gets no moment (it still waits on Overview). */
-const ENOUGH_DAYS = 3;
 
 export function useWrappedMoment(dispatch: Dispatch<Action>, sessions: Session[]) {
   const latest = useRef(sessions);

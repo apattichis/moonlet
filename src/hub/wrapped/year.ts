@@ -129,6 +129,9 @@ export const seenKey = (year: number) => `moonlet.wrapped.${year}.seen`;
 export const announcedKey = (year: number) => `moonlet.wrapped.${year}.announced`;
 
 /** The year from the core; the browser preview makes one up. */
+/** A year with fewer working days than this gets no moment of its own: it waits on Overview instead. */
+export const ENOUGH_DAYS = 3;
+
 export async function loadYear(year: number): Promise<Year> {
   if (inApp()) return invoke<Year>("wrapped", { year });
   // Development only: a real year the core printed (`moonlet wrapped`), to see real numbers in the preview.
