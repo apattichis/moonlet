@@ -392,6 +392,7 @@ function type(f: Facts) {
 function words(f: Facts) {
   const t = f.typed;
   const small = (word: string, v: number) => `<div><b>${n(v, v.toLocaleString("en-US"))}</b><span>${word}</span></div>`;
+  const counted = note(`Counted on your computer from ${t.prompts.toLocaleString("en-US")} prompts.`);
   const mini = `<div class="wr-mini ${a(4)}">${small("please", t.please)}${small("thanks", t.thanks)}${small("wtf", t.wtf)}${small("why", t.why)}</div>`;
   const [go, ...more] = f.goTos;
   if (!go) {
@@ -401,7 +402,7 @@ function words(f: Facts) {
       f,
       `${mascot("curious", "wr-words-m")}<div class="wr-body wr-high"><div class="wr-k ${a(0)}">What you typed</div><div class="wr-t ${a(0.4)}">You said</div>
       <div class="wr-duel ${a(1)}"><div class="wr-please"><b>${n(t.please, t.please.toLocaleString("en-US"))}</b><span>please</span></div><div class="wr-wtf"><b>${n(t.wtf, t.wtf.toLocaleString("en-US"))}</b><span>wtf</span></div></div>
-      <div class="wr-s ${a(2)}">${esc(quip)}</div></div>`,
+      <div class="wr-s ${a(2)}">${esc(quip)}</div></div>${counted}`,
     );
   }
   // The same message again and again, fading up the thread: what sending it hundreds of times looks like.
@@ -420,7 +421,7 @@ function words(f: Facts) {
             .join("")}</div>`
         : ""
     }
-    ${mini}</div>`,
+    ${mini}</div>${counted}`,
   );
 }
 
