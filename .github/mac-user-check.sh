@@ -66,6 +66,7 @@ sleep 2
 chat bbbbbbbb-0000-4000-8000-00000000000b billing bill
 within "[ \$(says 'bbbbbbbb claude done') -ge 1 ]" 30
 sleep 2
+within "[ \$(says 'claude place known: its window') -ge 2 ]" 10
 grep "place known" "$LOG" | tail -4
 check "Moonlet knows both chats run in Terminal" "[ \$(says 'claude place known: its window') -ge 2 ]"
 
@@ -292,7 +293,7 @@ sleep 2
 shot card
 row Approve
 num "$RX" && "$M" click "$RX" "$RY"
-within "[ -s /tmp/u/store.answer ]" 8
+within "grep -q '\"allow\"' /tmp/u/store.answer 2>/dev/null" 8
 echo "      the request got: $(cat /tmp/u/store.answer 2>/dev/null)"
 check "one click on a card's Approve answers the request" "grep -q '\"allow\"' /tmp/u/store.answer 2>/dev/null"
 # And by keys: the shortcut held, then Option A.
@@ -306,7 +307,7 @@ delay 1.5
 key code 0
 delay 1
 key up option'
-within "[ -s /tmp/u/bill.answer ]" 8
+within "grep -q '\"allow\"' /tmp/u/bill.answer 2>/dev/null" 8
 echo "      the request got: $(cat /tmp/u/bill.answer 2>/dev/null)"
 check "Option A in the panel answers the request" "grep -q '\"allow\"' /tmp/u/bill.answer 2>/dev/null"
 
@@ -320,7 +321,7 @@ sleep 1
 shot hub
 check "Control Option H brings the hub forward" "[ \"\$(\"$M\" hub)\" = open ] && [ \"\$(front)\" = Moonlet ]"
 keys 'key code 4 using {control down, option down}'
-within "[ \"\$(\"$M\" hub)\" = none ]" 5
+within "[ \"\$(\"$M\" hub)\" = none ] && [ \"\$(front)\" = Finder ]" 5
 sleep 1
 away
 orb
@@ -328,7 +329,7 @@ check "pressed again, it closes the hub and the app before it comes back" "[ \"\
 check "and the orb is still on screen" "num \"$OX\""
 finder
 keys 'key code 4 using {control down, option down}'
-within "[ \"\$(\"$M\" hub)\" = open ]" 8
+within "[ \"\$(\"$M\" hub)\" = open ] && [ \"\$(front)\" = Moonlet ]" 8
 sleep 1
 check "and once more, it opens it again, in front" "[ \"\$(\"$M\" hub)\" = open ] && [ \"\$(front)\" = Moonlet ]"
 shot hub-again
@@ -414,7 +415,7 @@ within "[ \$(says '0b0b0b0b codex working') -ge 1 ]" 15
 check "a Codex app chat its hooks don't tell is seen working, from its log" "[ \$(says '0b0b0b0b codex working') -ge 1 ]"
 cl response_item '{"type":"function_call","name":"apply_patch"}'
 cl event_msg '{"type":"task_complete","last_agent_message":"Added the receipts page."}'
-within "[ \$(says '0b0b0b0b codex done') -ge 1 ]" 10
+within "[ \$(says '0b0b0b0b codex done') -ge 1 ] && [ \$(says 'cards [^;]*0b0b0b0b') -ge 1 ]" 10
 check "and seen finishing, with its card" "[ \$(says '0b0b0b0b codex done') -ge 1 ] && [ \$(says 'cards [^;]*0b0b0b0b') -ge 1 ]"
 if [ -d /Applications/Codex.app ]; then
   # Clicked, it opens in the Codex app (open since the step before), even with ChatGPT taking codex:// links.
