@@ -15,6 +15,24 @@ def send(key, up):
     time.sleep(0.06)
 
 
+def mouse(spec):
+    """The real pointer, in screen pixels: `move:X,Y`, `down:X,Y`, `up:X,Y`, or `drag:X1,Y1,X2,Y2`: pressed at the first,
+    moved there in steps a frame apart, and still held."""
+    kind, _, at = spec.partition(":")
+    p = [round(float(v)) for v in at.split(",")]
+    user32.SetCursorPos(p[0], p[1])
+    time.sleep(0.3)
+    if kind in ("down", "drag"):
+        user32.mouse_event(0x0002, 0, 0, 0, 0)
+    if kind == "up":
+        user32.mouse_event(0x0004, 0, 0, 0, 0)
+    if kind == "drag":
+        time.sleep(0.05)
+        for i in range(1, 31):
+            user32.SetCursorPos(round(p[0] + (p[2] - p[0]) * i / 30), round(p[1] + (p[3] - p[1]) * i / 30))
+            time.sleep(0.016)
+
+
 def control(key):
     """Does Windows hand a shortcut on simulated keys to a program here at all? Without Moonlet."""
     if not user32.RegisterHotKey(None, 1, 1, KEYS[key]):
@@ -32,8 +50,15 @@ def control(key):
     return "heard" if heard else "not heard"
 
 
+try:
+    ctypes.windll.shcore.SetProcessDpiAwareness(2)  # the pointer in real pixels, at any display scale
+except (AttributeError, OSError):
+    pass
+
 for arg in sys.argv[1:]:
-    if arg.startswith("control"):
+    if arg.split(":")[0] in ("move", "down", "up", "drag"):
+        mouse(arg)
+    elif arg.startswith("control"):
         print(arg[7:], control(arg[7:]))
     elif arg == "front":
         window, owner = user32.GetForegroundWindow(), wintypes.DWORD()

@@ -129,6 +129,23 @@ try {
   await sleep(700); await front(); press("+alt", "q", "-alt"); await sleep(1500);
   check("Alt Q is heard", lines().some((l) => /shortcut: the hub/.test(l)), lines().slice(-4));
   console.log("ms from the key to the panel:", took.panel.join(", "), "| ms from letting go to opening the chat:", took.open.join(", "));
+
+  // The orb dragged with the real mouse: the point pressed stays under the pointer all the way, and it stays put after.
+  await front();
+  const orbAt = () => js(`const r = document.querySelector(".orb-btn").getBoundingClientRect(), d = devicePixelRatio; return [Math.round((screenX + r.left + r.width / 2) * d), Math.round((screenY + r.top + r.height / 2) * d)]`);
+  const mid = await js(`return [Math.round((screen.availWidth / 2) * devicePixelRatio), Math.round((screen.availHeight / 2) * devicePixelRatio)]`);
+  const from = await orbAt();
+  press(`drag:${from[0]},${from[1]},${mid[0]},${mid[1]}`);
+  await sleep(600);
+  const held = await orbAt();
+  press(`up:${mid[0]},${mid[1]}`);
+  check("dragging with the mouse, the orb stays right under the pointer", Math.hypot(held[0] - mid[0], held[1] - mid[1]) <= 3, { from, pointer: mid, orb: held });
+  await sleep(1500);
+  const landed = await orbAt();
+  press(`move:${mid[0] + 250},${mid[1] + 150}`);
+  await sleep(1000);
+  const after = await orbAt();
+  check("it lands where it's let go, and stays there when the pointer moves on", Math.hypot(landed[0] - mid[0], landed[1] - mid[1]) <= 3 && after[0] === landed[0] && after[1] === landed[1], { landed, after });
 } catch (e) {
   failed++;
   console.log("STOPPED", e.stack ?? e);
