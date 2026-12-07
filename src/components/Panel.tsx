@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { useStoredFlag } from "../hooks";
 import { corner, ORB_SIZE, type Side } from "../dock";
+import { placeRing } from "../keyboard";
 import { chatName, chatPlace, contextHigh, contextLine, contextTip, dur, headline, helpersLine, money, nowLine, resetsIn, timeAgo, tokens, waiting } from "../format";
 import { LOW_USAGE, ORB, spring, tightest, type ThemeName } from "../theme";
 import { AGENT_NAMES, type AgentId, type RecentUse, type Session, type Status, type Usage } from "../types";
@@ -41,6 +42,8 @@ interface PanelProps {
   /** You pulled a finished chat away. */
   onClear: (sessionId: string) => void;
   onHeight: (h: number) => void;
+  /** How tall it may be, to the edge of the screen (desktop.ts `panelRoom`): a longer list scrolls inside that. */
+  room?: number;
   /** You're using the keyboard: the chat you're on has a ring. */
   keyed?: boolean;
   /** How often you took back clearing each chat: one that's back gets a row of its own. */
@@ -49,7 +52,7 @@ interface PanelProps {
   onSettings?: () => void;
 }
 
-export function Panel({ side, sessions, agents, usage, theme, now, doneToday, agentMsToday = 0, streakDay = 0, risk, onOpen, onAnswer, onClear, onHeight, keyed, backs = {}, onSettings }: PanelProps) {
+export function Panel({ side, sessions, agents, usage, theme, now, doneToday, agentMsToday = 0, streakDay = 0, risk, onOpen, onAnswer, onClear, onHeight, keyed, backs = {}, onSettings, room = Number.POSITIVE_INFINITY }: PanelProps) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -124,7 +127,12 @@ export function Panel({ side, sessions, agents, usage, theme, now, doneToday, ag
       {/* The orb's light, falling into the panel from its corner. */}
       <span className="moonlight" style={corner(side, -110, -110)} aria-hidden="true" />
       {side.v === "top" && head}
-      <div className={`p-content${side.v === "bottom" ? " up" : ""}`}>
+      <div
+        className={`p-content${side.v === "bottom" ? " up" : ""}`}
+        // Held to the screen below the orb's row (its height, 8px above and below the orb), never under 120px.
+        style={Number.isFinite(room) ? { maxHeight: Math.max(120, room - (ORB_SIZE + 16)) } : undefined}
+        onScroll={placeRing}
+      >
         <AnimatePresence initial={false}>
         {pinned.map((s) => {
           const e = enter();

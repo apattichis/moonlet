@@ -235,72 +235,68 @@ fn left_button_down() -> bool {
     unsafe { GetAsyncKeyState(VK_LBUTTON as i32) as u16 & 0x8000 != 0 }
 }
 
-/// Our own drag: move the window with the cursor until the button is released.
-/// Windows' built-in move loop keeps a window's top edge on screen, which forced
-/// the window to shrink while dragged; resizing then flashed the old frame at
-/// the new size. Moving it ourselves keeps the window one size, always.
+/// How often a drag moves the window: faster than any screen draws, so the orb is never a frame behind.
+const DRAG_STEP: Duration = Duration::from_millis(4);
+
+/// Our own drag: move the window with the cursor until the button is released. `grab_x`, `grab_y`: where in the window
+/// it was pressed (logical px). That point stays under the pointer: measured from where the pointer is once the loop
+/// starts, the few pixels it had already moved (a drag starts past a little threshold) would leave the orb trailing.
+/// Windows' built-in move loop keeps a window's top edge on screen, which forced the window to shrink while dragged;
+/// resizing then flashed the old frame at the new size. Moving it ourselves keeps the window one size, always.
 #[tauri::command]
-async fn drag_window(window: WebviewWindow) {
+async fn drag_window(window: WebviewWindow, grab_x: f64, grab_y: f64) {
     let _ = tauri::async_runtime::spawn_blocking(move || {
         *window.state::<GlideGen>().0.lock().unwrap() += 1; // stop any glide
-        #[cfg(windows)]
-        {
-            let (Ok(start_cursor), Ok(start_pos)) = (window.cursor_position(), window.outer_position()) else {
-                return;
-            };
-            use windows_sys::Win32::UI::WindowsAndMessaging::{SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos};
-            let Ok(hwnd) = window.hwnd() else { return };
-            let mut last = (start_pos.x, start_pos.y);
-            while left_button_down() {
-                if let Ok(c) = window.cursor_position() {
-                    let x = start_pos.x + (c.x - start_cursor.x).round() as i32;
-                    let y = start_pos.y + (c.y - start_cursor.y).round() as i32;
-                    if (x, y) != last {
-                        unsafe {
-                            SetWindowPos(hwnd.0 as _, std::ptr::null_mut(), x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-                        }
-                        last = (x, y);
-                    }
-                }
-                thread::sleep(Duration::from_millis(4));
+        let Ok(scale) = window.scale_factor() else { return };
+        // The grab point in physical px, as window positions are.
+        let (gx, gy) = ((grab_x * scale).round() as i32, (grab_y * scale).round() as i32);
+        let mut last = None;
+        let mut put = |x: i32, y: i32| {
+            if last != Some((x, y)) {
+                last = Some((x, y));
+                move_window(&window, x, y);
             }
+        };
+        #[cfg(windows)]
+        while left_button_down() {
+            if let Ok(c) = window.cursor_position() {
+                put(c.x.round() as i32 - gx, c.y.round() as i32 - gy);
+            }
+            thread::sleep(DRAG_STEP);
         }
         #[cfg(target_os = "linux")]
-        {
-            let (Some(pointer), Ok(start)) = (linux::Pointer::new(), window.outer_position()) else { return };
-            let Some((x0, y0, true)) = pointer.now() else { return };
-            let mut last = (start.x, start.y);
+        if let Some(pointer) = linux::Pointer::new() {
             while let Some((x, y, true)) = pointer.now() {
-                let to = (start.x + x - x0, start.y + y - y0);
-                if to != last {
-                    let _ = window.set_position(PhysicalPosition::new(to.0, to.1));
-                    last = to;
-                }
-                thread::sleep(Duration::from_millis(8));
+                put(x - gx, y - gy);
+                thread::sleep(DRAG_STEP);
             }
         }
         // Not macOS's own window drag: asked for from here it starts late, after the press it belongs to, and then
         // returns at once. The page took that for the drop and glided the orb while macOS still moved it, and when the
         // button was already up macOS kept the orb on the pointer until the next click.
         #[cfg(target_os = "macos")]
-        {
-            let (Some((x0, y0)), Ok(start), Ok(scale)) = (mac_frame::cursor(), window.outer_position(), window.scale_factor()) else {
-                return;
-            };
-            let mut last = (start.x, start.y);
-            while mac_frame::left_button_down() {
-                if let Some((x, y)) = mac_frame::cursor() {
-                    let to = (start.x + ((x - x0) * scale).round() as i32, start.y + ((y - y0) * scale).round() as i32);
-                    if to != last {
-                        let _ = window.set_position(PhysicalPosition::new(to.0, to.1));
-                        last = to;
-                    }
-                }
-                thread::sleep(Duration::from_millis(8));
+        while mac_frame::left_button_down() {
+            if let Some((x, y)) = mac_frame::cursor() {
+                put((x * scale).round() as i32 - gx, (y * scale).round() as i32 - gy);
             }
+            thread::sleep(DRAG_STEP);
         }
     })
     .await;
+}
+
+/// Move the window to `x`, `y` (physical px) as it is: no resize, no activation.
+fn move_window(window: &WebviewWindow, x: i32, y: i32) {
+    #[cfg(windows)]
+    if let Ok(hwnd) = window.hwnd() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos};
+        // SAFETY: Moonlet's own window, which lives as long as the app.
+        unsafe {
+            SetWindowPos(hwnd.0 as _, std::ptr::null_mut(), x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+        return;
+    }
+    let _ = window.set_position(PhysicalPosition::new(x, y));
 }
 
 /// Other always-on-top windows (Wispr Flow, overlays, the taskbar) take the
@@ -533,7 +529,9 @@ fn show_hub(app: &AppHandle, page: Option<String>) -> tauri::Result<()> {
         .decorations(true)
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
-        .traffic_light_position(tauri::LogicalPosition::new(20.0, 22.0));
+        .traffic_light_position(tauri::LogicalPosition::new(20.0, 22.0))
+        // A click while another window has the keys does what it's on, not only bring the hub forward.
+        .accept_first_mouse(true);
     let hub = hub.build()?;
     // Settings pauses Moonlet's shortcuts while it records new keys; a hub closed mid-recording can't say it's done, so
     // closing it always brings them back.

@@ -8,7 +8,7 @@
  * a short fade.
  */
 import { invoke } from "@tauri-apps/api/core";
-import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
+import { availableMonitors, currentMonitor, getCurrentWindow, type Monitor } from "@tauri-apps/api/window";
 import { EDGE, ORB_SIZE, SNAP, type Side } from "./dock";
 import { isTauri } from "./live";
 
@@ -68,9 +68,9 @@ export function setHitRects(rects: [number, number, number, number][]) {
   if (isTauri) void invoke("set_hit_rects", { rects });
 }
 
-/** Move the window with the cursor until the mouse button is released. */
-export function dragWindow(): Promise<void> {
-  return invoke("drag_window");
+/** Move the window with the cursor until the mouse button is released, the point pressed (in the window) under it. */
+export function dragWindow(grabX: number, grabY: number): Promise<void> {
+  return invoke("drag_window", { grabX, grabY });
 }
 
 /**
@@ -81,9 +81,10 @@ export function dragWindow(): Promise<void> {
  */
 export async function settleAfterDrag(orbRect: DOMRect, current: Side, snapToEdge: boolean): Promise<{ side: Side; flip: boolean } | null> {
   await measure(orbRect);
-  const monitor = await currentMonitor();
+  // The screen the orb was dropped on; its place is in the window's own px, so the window's scale.
+  const s = await getCurrentWindow().scaleFactor();
+  const monitor = await screenOfOrb(s);
   if (!monitor) return null;
-  const s = monitor.scaleFactor;
   const a = monitor.workArea;
   const left = a.position.x / s;
   const top = a.position.y / s;
@@ -115,6 +116,41 @@ export async function settleAfterDrag(orbRect: DOMRect, current: Side, snapToEdg
 /** Move the window so the orb sits in the corner for `side` (used while the orb is faded out). */
 export function reanchor(side: Side): Promise<void> {
   return apply(frameFor(side, frame.w, frame.h));
+}
+
+/** The panel's edge sits this far out from the orb (logical px). */
+const RIM = 8;
+
+/**
+ * How tall the panel may be, opening away from `side`: from its edge by the orb to the edge of the screen's work area
+ * (the menu bar, Dock and taskbar left out), less a margin. A long list scrolls inside that rather than run off screen.
+ */
+export async function panelRoom(side: Side): Promise<number> {
+  if (!isTauri) {
+    // The browser preview: the page is the screen.
+    const r = document.querySelector(".orb-btn")?.getBoundingClientRect();
+    if (!r) return Number.POSITIVE_INFINITY;
+    return side.v === "top" ? window.innerHeight - (r.top - RIM) - RIM : r.bottom + RIM - RIM;
+  }
+  const scale = await getCurrentWindow().scaleFactor();
+  const screen = await screenOfOrb(scale);
+  if (!screen) return Number.POSITIVE_INFINITY;
+  // In physical px, as screens are given, then back to the window's own.
+  const top = screen.workArea.position.y;
+  const bottom = top + screen.workArea.size.height;
+  const room = side.v === "top" ? bottom - (orb.y - RIM) * scale : (orb.y + ORB_SIZE + RIM) * scale - top;
+  return room / scale - RIM;
+}
+
+/**
+ * The screen the orb is on, by the orb's own centre: its window can reach onto the next screen, so the one most of the
+ * window is on may not be it. Screens are in physical px; the orb's place is in the window's own px, so `scale` is its.
+ */
+async function screenOfOrb(scale: number): Promise<Monitor | null> {
+  const x = (orb.x + ORB_SIZE / 2) * scale;
+  const y = (orb.y + ORB_SIZE / 2) * scale;
+  const on = (await availableMonitors()).find((m) => x >= m.position.x && x < m.position.x + m.size.width && y >= m.position.y && y < m.position.y + m.size.height);
+  return on ?? currentMonitor();
 }
 
 /** Put the orb in a corner of the screen it's on (from its menu, or Settings). Call while it's faded out. */

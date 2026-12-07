@@ -108,10 +108,21 @@ export function refuse(row: HTMLElement) {
 }
 
 export function select(row: HTMLElement | undefined) {
-  // Nothing in the panel scrolls: the panel grows to fit. Bringing a row into view would scroll it anyway, while it
-  // opens or when the orb's light hangs below a short one, and leave everything sitting too high.
+  // Not the browser's own scrolling into view: it would scroll the whole panel while it opens, and leave everything
+  // sitting too high. Only a long list held to the screen scrolls, and only just enough to show the row.
   row?.focus({ preventScroll: true });
+  if (row) reveal(row);
   placeRing();
+}
+
+/** A row out of sight in a list that scrolls comes into it, by the least. */
+function reveal(row: HTMLElement) {
+  const list = row.closest<HTMLElement>(".p-content");
+  if (!list || list.scrollHeight <= list.clientHeight) return;
+  const r = row.getBoundingClientRect();
+  const l = list.getBoundingClientRect();
+  if (r.top < l.top) list.scrollTop -= l.top - r.top;
+  else if (r.bottom > l.bottom) list.scrollTop += r.bottom - l.bottom;
 }
 
 /** To this chat, or the first one shown. */

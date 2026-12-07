@@ -9,7 +9,7 @@ import { Orb } from "./components/Orb";
 import { Panel } from "./components/Panel";
 import { SETTLE_MS, StreakPill } from "./components/StreakPill";
 import { trailColors } from "./components/Trail";
-import { dragWindow, fitWindow, GLIDE_MS, initDesktop, moveToCorner, PAD, reanchor, setHitRects, settleAfterDrag } from "./desktop";
+import { dragWindow, fitWindow, GLIDE_MS, initDesktop, moveToCorner, PAD, panelRoom, reanchor, setHitRects, settleAfterDrag } from "./desktop";
 import { corner, dockFromRect, EDGE, ORB_SIZE, type Dock, type Side } from "./dock";
 import { chatName, labelParts } from "./format";
 import { ambient, breathing, LOW_POWER_FPS, ripple, swelling, turning } from "./motion";
@@ -83,6 +83,8 @@ export default function App() {
   const [reanchoring, setReanchoring] = useState(false);
   const [exitMode, setExitMode] = useState<ExitMode>("fold");
   const [panelH, setPanelH] = useState(240);
+  // How tall the panel may be, to the edge of the screen, where it opens (desktop.ts `panelRoom`).
+  const [panelRoomPx, setPanelRoomPx] = useState(Number.POSITIVE_INFINITY);
   // Theme, sound and cards come from the preferences shared with the hub, so Settings changes show here live.
   const prefs = usePrefs();
   const prefsRef = useRef(prefs);
@@ -558,7 +560,8 @@ export default function App() {
       onDragStart();
       if (isTauri) {
         grab.current = null;
-        void dragDesktop();
+        // Where it was pressed stays under the pointer, wherever the drag takes it.
+        void dragDesktop(g.px, g.py);
         return;
       }
     }
@@ -607,10 +610,10 @@ export default function App() {
    * the OS move it until the button is released, measure where the orb really
    * is, glide to the edge, and only then let the window grow again.
    */
-  const dragDesktop = async () => {
+  const dragDesktop = async (grabX: number, grabY: number) => {
     let flipped = false;
     try {
-      await dragWindow();
+      await dragWindow(grabX, grabY);
       const r = orbRef.current?.getBoundingClientRect();
       const result = r ? await settleAfterDrag(r, dock, prefsRef.current.snap) : null;
       flipped = !!result?.flip;
@@ -767,6 +770,17 @@ export default function App() {
     fitWindow(dock, WINDOW_W, Math.max(WINDOW_H, panelNeed, stackNeed));
   }, [open, panelH, showStack, stackH, dragging, dock]);
 
+  // The room the panel has, to the edge of the screen it opens on: asked each time it opens, so a moved orb, another
+  // screen or a new resolution is always right. A longer list scrolls inside it.
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    void panelRoom(dock).then((px) => live && setPanelRoomPx(px), () => {});
+    return () => {
+      live = false;
+    };
+  }, [open, dock]);
+
   // Desktop: only the orb, the cards and the open panel catch clicks; the rest passes through.
   useEffect(() => {
     if (!isTauri) return;
@@ -829,6 +843,7 @@ export default function App() {
                 onAnswer={answer}
                 onClear={clearChat}
                 onHeight={setPanelH}
+                room={panelRoomPx}
                 keyed={keyed}
                 backs={backs}
                 onSettings={() => {

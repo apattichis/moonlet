@@ -778,6 +778,10 @@ body[data-wallpaper="light"] .stage {
 .p-content {
   position: relative;
   padding: 2px 0 8px;
+  /* Scrolls only when held to the screen (a long list, Panel's room); a pulled-away row still slides out sideways. */
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 /* Header at the bottom: the list sits above it, with the breathing room at the top. */
 .p-content.up {
