@@ -67,21 +67,12 @@ const noise = (n: number, k: number) => {
 };
 
 /** Corrections on a demo day: briefs get clearer over the weeks, the agent's misses hold about steady. */
-function demoRework(n: number, tasks: number, projects: { name: string; tasks?: number; steersSpec?: number; steersAgent?: number }[]) {
+function demoRework(n: number, tasks: number) {
   if (n > REWORK_DAYS) return {};
   const specRate = 0.12 + 0.5 * (n / REWORK_DAYS);
   const agentRate = 0.18 + 0.08 * noise(n, 1);
-  let steersSpec = 0;
-  let steersAgent = 0;
-  projects.forEach((p, i) => {
-    const t = p.tasks ?? 0;
-    // billing-service gets the vaguest briefs; the others even out.
-    const lean = p.name === "billing-service" ? 1.8 : 1;
-    p.steersSpec = Math.round(t * specRate * lean * (0.6 + 0.8 * noise(n, 10 + i)));
-    p.steersAgent = Math.round(t * agentRate * (0.6 + 0.8 * noise(n, 30 + i)));
-    steersSpec += p.steersSpec;
-    steersAgent += p.steersAgent;
-  });
+  const steersSpec = Math.round(tasks * specRate * (0.6 + 0.8 * noise(n, 2)));
+  const steersAgent = Math.round(tasks * agentRate * (0.6 + 0.8 * noise(n, 3)));
   const steered = Math.min(tasks, Math.round((steersSpec + steersAgent) * 0.7));
   return { steersSpec, steersAgent, steered, rework: true };
 }
@@ -136,7 +127,7 @@ function demoDay(n: number): DaySummary | undefined {
     fastestApprovalMs: approvals ? Math.round(900 + rand() * 4_000) : 0,
     longestTurnMs: Math.round((8 + rand() * 100) * 60_000),
     longestTurnProject: PROJECTS[Math.floor(rand() * PROJECTS.length)][0],
-    ...demoRework(n, AGENT_ORDER.reduce((a, x) => a + tasks[x], 0), projects),
+    ...demoRework(n, AGENT_ORDER.reduce((a, x) => a + tasks[x], 0)),
   };
 }
 

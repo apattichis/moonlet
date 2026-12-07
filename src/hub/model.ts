@@ -12,9 +12,6 @@ interface ProjectTime {
   ms: number;
   tasks?: number;
   chats?: number;
-  /** Corrections on its tasks, by where they came from (tasks.rs `steer`). */
-  steersSpec?: number;
-  steersAgent?: number;
 }
 
 /** One agent's tokens in a day by kind, and each kind's value at API prices (stats.rs Mix). */

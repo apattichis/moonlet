@@ -319,8 +319,7 @@ function firstTry(days: Days): Medal {
   const at = [10, 100, 500];
   const c = climb(days.all, firstTryOn, at, true);
   const next = at.find((t) => t > c.value);
-  const tracked = days.all.filter((d) => d.s?.rework);
-  const tasks = tracked.reduce((a, d) => a + d.tasks, 0);
+  const tasks = days.all.reduce((a, d) => a + trackedTasks(d), 0);
   return medal({
     id: "firsttry",
     family: "handoff",
@@ -335,11 +334,14 @@ function firstTry(days: Days): Medal {
   });
 }
 
+/** A day's tasks and its fixes from an unclear ask, on days Moonlet counted them (older days can't say). */
+const trackedTasks = (d: Day) => (d.s?.rework ? d.tasks : 0);
+const unclearAsks = (d: Day) => (d.s?.rework ? (d.s.steersSpec ?? 0) : 0);
+
 /** Fixes from an unclear ask per task, over a stretch of days, and how many tasks that covers. */
 function briefRate(list: Day[]) {
-  const tracked = list.filter((d) => d.s?.rework);
-  const tasks = tracked.reduce((a, d) => a + d.tasks, 0);
-  const spec = tracked.reduce((a, d) => a + (d.s?.steersSpec ?? 0), 0);
+  const tasks = list.reduce((a, d) => a + trackedTasks(d), 0);
+  const spec = list.reduce((a, d) => a + unclearAsks(d), 0);
   return { tasks, spec, rate: tasks ? spec / tasks : 0 };
 }
 
@@ -352,12 +354,20 @@ function clearBrief(days: Days): Medal {
   ];
   const all = days.all;
   const earned: (Date | undefined)[] = goals.map(() => undefined);
+  // A 30-day window sliding over the history, as for Unblocked.
   let from = 0;
+  let tasks = 0;
+  let spec = 0;
   for (let i = 0; i < all.length; i++) {
-    while (all[i].date.getTime() - all[from].date.getTime() >= 30 * DAY) from++;
-    const w = briefRate(all.slice(from, i + 1));
+    tasks += trackedTasks(all[i]);
+    spec += unclearAsks(all[i]);
+    while (all[i].date.getTime() - all[from].date.getTime() >= 30 * DAY) {
+      tasks -= trackedTasks(all[from]);
+      spec -= unclearAsks(all[from]);
+      from++;
+    }
     goals.forEach((g, k) => {
-      if (!earned[k] && w.tasks >= g.min && w.rate < g.r) earned[k] = all[i].date;
+      if (!earned[k] && tasks >= g.min && spec / tasks < g.r) earned[k] = all[i].date;
     });
   }
   const now = briefRate(days.last(30));
@@ -370,7 +380,7 @@ function clearBrief(days: Days): Medal {
     id: "clearbrief",
     family: "handoff",
     name: "Clear ask",
-    why: "Fixes from an unclear or changing ask are yours to cut, not the agent's: say what done looks like up front.",
+    why: "Fixes from an unclear or changing ask are the ones you can cut yourself. Say what done looks like up front.",
     hidden: false,
     tiers: t,
     level,

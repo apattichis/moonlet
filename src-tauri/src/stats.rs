@@ -97,8 +97,6 @@ pub struct ProjectTime {
     pub ms: u64,
     pub tasks: u32,
     pub chats: u32,
-    pub steers_spec: u32,
-    pub steers_agent: u32,
 }
 
 /// One agent's tokens by kind, and what each kind is worth at API prices (models no price list has count
@@ -312,9 +310,7 @@ impl Store {
                     rework: d.rework,
                     ..DaySummary::default()
                 };
-                // Per project and agent: time, tasks, chats, and corrections from the brief and from the work.
-                type Totals = (u64, u32, u32, u32, u32);
-                let mut projects: BTreeMap<(String, String), Totals> = BTreeMap::new();
+                let mut projects: BTreeMap<(String, String), (u64, u32, u32)> = BTreeMap::new();
                 for s in d.sessions.values() {
                     let agent = s.agent.clone();
                     *out.agent_ms.entry(agent.clone()).or_default() += s.working_ms;
@@ -348,14 +344,14 @@ impl Store {
                     *out.cost.entry(agent.clone()).or_default() += s.exact_cost.unwrap_or(estimate);
                     if s.working_ms > 0 {
                         let p = projects.entry((s.project.clone(), agent)).or_default();
-                        *p = (p.0 + s.working_ms, p.1 + s.tasks, p.2 + 1, p.3 + s.steers_spec, p.4 + s.steers_agent);
+                        *p = (p.0 + s.working_ms, p.1 + s.tasks, p.2 + 1);
                     }
                     if s.longest_turn_ms > out.longest_turn_ms {
                         out.longest_turn_ms = s.longest_turn_ms;
                         out.longest_turn_project = s.project.clone();
                     }
                 }
-                out.projects = projects.into_iter().map(|((name, agent), (ms, tasks, chats, steers_spec, steers_agent))| ProjectTime { name, agent, ms, tasks, chats, steers_spec, steers_agent }).collect();
+                out.projects = projects.into_iter().map(|((name, agent), (ms, tasks, chats))| ProjectTime { name, agent, ms, tasks, chats }).collect();
                 out
             })
             .collect();

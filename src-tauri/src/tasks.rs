@@ -80,11 +80,8 @@ const SPEC_WORDS: &[&str] = &[
     "don't",
     "do not",
 ];
-/// Words that say the work itself went wrong.
+/// Words that say the work itself went wrong, in a short message that carries on the same work.
 const AGENT_WORDS: &[&str] = &[
-    "try again",
-    "retry",
-    "again",
     "still",
     "broke",
     "broken",
@@ -111,6 +108,43 @@ const AGENT_WORDS: &[&str] = &[
     "that's not",
     "thats not",
     "regression",
+];
+/// Openers that ask for the same thing over: a miss, but only as the first words ("check again" is a routine step).
+const REDO_WORDS: &[&str] = &["try again", "retry", "redo", "again"];
+/// What a new-sounding message must say to count as the last work coming back: that its result is broken. Stricter
+/// than `AGENT_WORDS`, as it decides what counts as a task: "add error handling" or "is it still running?" are new
+/// work or questions. On a real history the loose list merged 9% of new tasks, this one 0.5%, nearly all real.
+const BROKE_WORDS: &[&str] = &[
+    "broke",
+    "broken",
+    "breaks",
+    "crash",
+    "crashes",
+    "crashed",
+    "crashing",
+    "regression",
+    "doesn't work",
+    "doesnt work",
+    "didn't work",
+    "didnt work",
+    "not working",
+    "stopped working",
+    "still fail",
+    "still fails",
+    "still failing",
+    "still broken",
+    "still wrong",
+    "still doesn't",
+    "still doesnt",
+    "still not",
+    "still get",
+    "still getting",
+    "still see",
+    "still shows",
+    "still showing",
+    "an error",
+    "same error",
+    "errors out",
 ];
 /// Openers that only say "wrong way" without saying why: the source depends on whether the agent had acted.
 const REDIRECT_WORDS: &[&str] = &["no", "nope", "wait", "stop", "hold on", "hmm"];
@@ -161,11 +195,11 @@ fn opens_with(text: &str, phrase: &str) -> bool {
     text.strip_prefix(phrase).is_some_and(|rest| rest.is_empty() || rest.starts_with(|c: char| !c.is_alphanumeric() && c != '\''))
 }
 
-/// Whether a message says the work in hand went wrong ("the tests still fail", "that broke login"): right after the
-/// agent changed things, that's the same piece of work coming back, not a new one.
+/// Whether a message says the work in hand is broken ("the tests still fail", "that broke login"): right after the
+/// agent changed things, that's the same piece of work coming back rather than a new one.
 pub fn says_it_broke(prompt: &str) -> bool {
     let text = prompt.trim().to_lowercase().replace('\u{2019}', "'");
-    AGENT_WORDS.iter().any(|w| has_words(&text, w))
+    BROKE_WORDS.iter().any(|w| has_words(&text, w))
 }
 
 /// A message that carries on the work in hand (`starts_new` said no): is it a correction, and from where?
@@ -174,7 +208,7 @@ pub fn steer(prompt: &str, stopped: bool, acted: bool) -> Option<Steer> {
     let text = prompt.trim().to_lowercase().replace('\u{2019}', "'");
     let text = text.trim_start_matches(|c: char| !c.is_alphanumeric());
     // Something broke, or it's wrong: only the agent's work can be, so only once it has done some.
-    if acted && AGENT_WORDS.iter().any(|w| has_words(text, w)) {
+    if acted && (AGENT_WORDS.iter().any(|w| has_words(text, w)) || REDO_WORDS.iter().any(|w| opens_with(text, w))) {
         return Some(Steer::Agent);
     }
     if SPEC_WORDS.iter().any(|w| opens_with(text, w)) {
@@ -343,6 +377,20 @@ mod tests {
         assert_eq!(steer("ok", false, false), None);
         // Whole words only: "again" isn't in "against", "and" isn't in "android".
         assert_eq!(steer("android build please", false, true), None);
+        // Running something again is a routine step; asking for it over is a miss.
+        assert_eq!(steer("check again", false, true), None);
+        assert_eq!(steer("ok run the tests again", false, true), None);
+        assert_eq!(steer("again, same result", false, true), Some(Agent));
+    }
+
+    #[test]
+    fn only_a_broken_result_brings_the_last_work_back() {
+        for broke in ["the tests still fail", "that broke the login page", "it didn't work", "I still get the same thing", "now it crashes on start", "getting an error when I click save"] {
+            assert!(says_it_broke(broke), "{broke}");
+        }
+        for new in ["now add error handling to the upload form", "is it still running?", "what was wrong with the old approach", "read the paper again fully", "fix the typo in the readme"] {
+            assert!(!says_it_broke(new), "{new}");
+        }
     }
 
     #[test]

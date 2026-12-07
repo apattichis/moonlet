@@ -168,7 +168,7 @@ describe("handoff medals", () => {
     expect(m.toNext).toBe("24 of 100 first-try tasks");
   });
 
-  it("earns Clear brief for few corrections from your brief, with enough tasks", () => {
+  it("earns Clear ask for few fixes from an unclear ask, with enough tasks", () => {
     const few = history(range(9, 0), () => ({ tasks: { claude: 3 }, steersSpec: 0, steersAgent: 2, rework: true }));
     expect(find(few, "clearbrief").level).toBe(1); // 30 tasks, none corrected for the brief: bronze (20+ tasks)
     const lots = history(range(9, 0), () => ({ tasks: { claude: 3 }, steersSpec: 2, rework: true }));
