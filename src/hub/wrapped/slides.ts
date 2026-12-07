@@ -445,11 +445,10 @@ export function card(f: Facts, look: Look) {
     ? `<div class="wc-col"><div class="wc-k">Top models</div>${f.models.map((m, i) => `<div class="wc-li"><span>${i + 1}</span>${esc(m.name)}</div>`).join("")}</div>`
     : `<div class="wc-col"><div class="wc-k">Top projects</div>${f.projects.slice(0, post ? 3 : 5).map((p, i) => `<div class="wc-li"><span>${i + 1}</span>${esc(p.name)}</div>`).join("")}</div>`;
   const right = `<div class="wc-col"><div class="wc-k">My agents</div>${f.agents.map((x) => `<div class="wc-li"><i style="background:${AGENT_COLOR[x.id]}"></i>${esc(AGENT_NAMES[x.id])}<em>${pct(x.share)}</em></div>`).join("")}</div>`;
-  const go = f.goTos[0];
   const facts = [
     `<div class="wc-fact"><span>My type</span><b>${esc(f.persona.name)}</b></div>`,
     f.longest >= 0.5 ? `<div class="wc-fact"><span>My longest agent run</span><b>${esc(hoursText(f.longest))}</b></div>` : "",
-    go ? `<div class="wc-fact"><span>My most-sent prompt</span><b>&ldquo;${esc(go.text)}&rdquo; &times;${go.count.toLocaleString("en-US")}</b></div>` : "",
+    f.maxParallel >= 2 ? `<div class="wc-fact"><span>My record</span><b>${f.maxParallel} agents at once</b></div>` : "",
     f.question ? `<div class="wc-fact"><span>My most-asked question</span><b>&ldquo;${esc(f.question.text)}?&rdquo; &times;${f.question.count.toLocaleString("en-US")}</b></div>` : "",
   ].join("");
   const step = (k: number) => `wr-a" style="--d:${f2(0.15 + k * 0.12)}s`;
