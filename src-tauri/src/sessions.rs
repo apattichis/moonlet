@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::Ordering;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime};
 
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -184,6 +184,9 @@ pub struct Inner {
     /// Claude Code models seen using more than 200k: they have a million here (its log never says how much).
     wide: HashSet<String>,
     waiting: HashMap<String, (u64, TcpStream)>,
+    /// Requests nobody may have to answer yet: an agent's own reviewer may decide (Codex's automatic review), or it
+    /// goes on by itself in a moment. Each shows only if it's still waiting once nobody else is deciding (`watch_ask`).
+    asks: HashMap<String, (u64, Value)>,
     ticket: u64,
     approve: HashMap<Agent, bool>,
     pub stats: Store,
@@ -302,6 +305,7 @@ impl Inner {
             reading: HashSet::new(),
             wide: HashSet::new(),
             waiting: HashMap::new(),
+            asks: HashMap::new(),
             ticket: 0,
             approve: HashMap::new(),
             stats,
@@ -750,6 +754,21 @@ impl Inner {
         self.approve.insert(Agent::Codex, codex);
     }
 
+    /// A request is the chat's to show now: it needs you. `held`: the ticket of a hook waiting for your answer here.
+    fn ask_now(&mut self, id: &str, event: &Value, held: Option<u64>, now: u64) {
+        self.set_status(id, Status::NeedsYou, now);
+        let asked = asked(event);
+        let Some(s) = self.sessions.get_mut(id) else { return };
+        s.summary = asked.summary;
+        s.request = asked.request;
+        s.ask = asked.ask;
+        s.options = asked.options;
+        s.resting = false;
+        s.asked_by = crate::helpers::helper(event).map(str::to_owned);
+        s.can_answer = held.is_some();
+        s.request_id = held.unwrap_or(0);
+    }
+
     fn note_seen(&mut self, agent: Agent, event: &str) {
         let seen = self.seen.entry(agent.id()).or_default();
         if !seen.contains(event) {
@@ -1088,6 +1107,8 @@ pub fn on_hook(app: &AppHandle, agent: Agent, event: &Value, host: Option<Host>,
             }
         }
     }
+    // A Codex chat whose requests its own reviewer has been deciding lately (read before the lock: it reads files).
+    let reviewed = agent == Agent::Codex && name == "PermissionRequest" && crate::helpers::codex_review(&codex_home().join("sessions"), id, SystemTime::now()).is_some();
     let now = now_ms();
     let core = app.state::<Core>();
     let mut inner = core.0.lock().unwrap();
@@ -1219,43 +1240,47 @@ pub fn on_hook(app: &AppHandle, agent: Agent, event: &Value, host: Option<Host>,
         inner.sessions.get_mut(id).expect("inserted above").reply = Some(said).filter(|s| !s.is_empty());
         return;
     }
+    // Anything else from the chat means a request still unshown went on without anyone: it never shows.
+    if name != "PermissionRequest" {
+        inner.asks.remove(id);
+    }
     let change = match name {
         "SessionStart" => "started",
         "UserPromptSubmit" => inner.prompted(id, event, now),
         "PostToolUse" => inner.used_tool(id, event, now),
+        // An agent that runs everything without asking (Codex never asking, Claude Code skipping permissions) waits for
+        // nobody: nothing to show.
+        "PermissionRequest" if event["permission_mode"] == "bypassPermissions" => "activity",
         "PermissionRequest" => {
-            inner.set_status(id, Status::NeedsYou, now);
-            let asked = asked(event);
-            // Held for an answer only with a hook waiting for one.
-            let hold = conn.is_some() && answerable(event, inner.approve.get(&agent).copied().unwrap_or(false), crate::ORB_SHOWN.load(Ordering::Relaxed));
-            let mut request_id = 0;
             // A newer request replaces an older one still held; the older goes back to the agent's own prompt.
             if let Some((_, mut older)) = inner.waiting.remove(id) {
                 reply(&mut older, &json!({}));
             }
-            if hold {
+            // Asking to change something is work too, whatever the answer.
+            let s = inner.sessions.get_mut(id).expect("inserted above");
+            s.work.acted |= crate::tasks::changes_things(event["tool_name"].as_str().unwrap_or_default());
+            // Held for an answer here when you answer here (and a hook waits for one), unless Codex reviews this chat's
+            // requests itself: then the reviewer decides first.
+            let approve = inner.approve.get(&agent).copied().unwrap_or(false);
+            if conn.is_some() && !reviewed && answerable(event, approve, crate::ORB_SHOWN.load(Ordering::Relaxed)) {
                 inner.ticket += 1;
-                request_id = inner.ticket;
+                let request_id = inner.ticket;
                 inner.waiting.insert(id.to_owned(), (request_id, conn.take().expect("unused")));
-                let app = app.clone();
-                let sid = id.to_owned();
+                let (app, sid) = (app.clone(), id.to_owned());
                 thread::spawn(move || {
                     thread::sleep(Duration::from_secs(APPROVAL_WAIT_SECS));
                     expire(&app, &sid, request_id);
                 });
+                inner.ask_now(id, event, Some(request_id), now);
+                "needs-you"
+            } else {
+                // Shown only if it's still waiting once nobody else is deciding.
+                inner.ticket += 1;
+                let ticket = inner.ticket;
+                inner.asks.insert(id.to_owned(), (ticket, event.clone()));
+                watch_ask(app.clone(), id.to_owned(), ticket, agent);
+                "activity"
             }
-            let s = inner.sessions.get_mut(id).expect("inserted above");
-            // Asking to change something is work too, whatever the answer.
-            s.work.acted |= crate::tasks::changes_things(event["tool_name"].as_str().unwrap_or_default());
-            s.summary = asked.summary;
-            s.request = asked.request;
-            s.ask = asked.ask;
-            s.options = asked.options;
-            s.resting = false;
-            s.asked_by = crate::helpers::helper(event).map(str::to_owned);
-            s.can_answer = hold;
-            s.request_id = request_id;
-            "needs-you"
         }
         "Notification" => {
             let Some(asked) = notified(event, inner.sessions[id].status) else { return };
@@ -1315,6 +1340,45 @@ pub fn on_hook(app: &AppHandle, agent: Agent, event: &Value, host: Option<Host>,
 }
 
 /// The wait for an answer ran out: let the agent ask in its own window.
+/// A request held back may go on without anyone in this long (an agent continuing on its own).
+const ASK_GRACE: Duration = Duration::from_secs(2);
+
+/// Watch a request held back (`Inner::asks`): while Codex's own reviewer is deciding it, wait; once nobody else is, and
+/// it's still waiting, it's yours, and shows. Anything else from the chat in the meantime means it went on, and it
+/// never shows.
+fn watch_ask(app: AppHandle, id: String, ticket: u64, agent: Agent) {
+    thread::spawn(move || {
+        let sessions = codex_home().join("sessions");
+        let since = Instant::now();
+        let mut ended: Option<Instant> = None;
+        thread::sleep(ASK_GRACE);
+        // A reviewer has five minutes at most; past that, whatever's going on, it's yours.
+        while since.elapsed() < Duration::from_secs(300) {
+            if !app.state::<Core>().0.lock().unwrap().asks.get(&id).is_some_and(|(t, _)| *t == ticket) {
+                return;
+            }
+            match (agent == Agent::Codex).then(|| crate::helpers::codex_review(&sessions, &id, SystemTime::now())).flatten() {
+                Some(true) => ended = None,
+                // Its review just ended: a moment for the chat to go on.
+                Some(false) if ended.get_or_insert_with(Instant::now).elapsed() < ASK_GRACE => {}
+                _ => break,
+            }
+            thread::sleep(Duration::from_secs(1));
+        }
+        let core = app.state::<Core>();
+        let mut inner = core.0.lock().unwrap();
+        let Some((_, event)) = inner.asks.remove(&id).filter(|(t, _)| *t == ticket) else { return };
+        inner.ask_now(&id, &event, None, now_ms());
+        let Some(session) = inner.sessions.get(&id).cloned() else { return };
+        drop(inner);
+        emit_session(&app, "needs-you", &session);
+    });
+}
+
+fn codex_home() -> PathBuf {
+    std::env::var_os("CODEX_HOME").map_or_else(|| crate::paths::home().join(".codex"), PathBuf::from)
+}
+
 fn expire(app: &AppHandle, id: &str, ticket: u64) {
     let core = app.state::<Core>();
     let mut inner = core.0.lock().unwrap();
@@ -1528,7 +1592,7 @@ fn follow_codex(app: &AppHandle) {
     if !connected {
         return;
     }
-    let home = std::env::var_os("CODEX_HOME").map_or_else(|| crate::paths::home().join(".codex"), PathBuf::from);
+    let home = codex_home();
     // Chats Moonlet knows from their hooks, or saw end: never told from a log.
     let heard: HashSet<String> = {
         let core = app.state::<Core>();
@@ -1549,7 +1613,7 @@ fn look_at_codex(app: &AppHandle) {
     if !core.0.lock().unwrap().sessions.values().any(|s| s.agent == codex) {
         return;
     }
-    let home = std::env::var_os("CODEX_HOME").map_or_else(|| crate::paths::home().join(".codex"), PathBuf::from);
+    let home = codex_home();
     let mut at_work = crate::helpers::codex_at_work(&home.join("sessions"), std::time::SystemTime::now());
     let titles = std::fs::read_to_string(home.join("session_index.jsonl")).map(|t| crate::helpers::codex_titles(&t)).unwrap_or_default();
     let mut guard = core.0.lock().unwrap();

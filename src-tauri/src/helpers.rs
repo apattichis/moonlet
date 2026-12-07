@@ -149,6 +149,32 @@ pub fn codex_at_work(sessions: &Path, now: SystemTime) -> HashMap<String, HashSe
     out
 }
 
+/// Codex's automatic review of a request in this chat (its reviewer runs as a session of its own, logged with the chat
+/// it reviews for): `Some(true)` while one is going on, `Some(false)` once the last has ended, `None` when there's none.
+pub fn codex_review(sessions: &Path, chat: &str, now: SystemTime) -> Option<bool> {
+    let today = chrono::Local::now().date_naive();
+    let mut seen = None;
+    for day in [Some(today), today.pred_opt()].into_iter().flatten() {
+        let Ok(files) = std::fs::read_dir(sessions.join(day.format("%Y/%m/%d").to_string())) else { continue };
+        for file in files.flatten() {
+            let fresh = file.metadata().and_then(|m| m.modified()).is_ok_and(|at| now.duration_since(at).unwrap_or_default() < Duration::from_secs(120));
+            let path = file.path();
+            if !fresh || path.extension().is_none_or(|e| e != "jsonl") {
+                continue;
+            }
+            if let CodexChat::Reviewer { parent } = codex_chat(&path)
+                && parent == chat
+            {
+                if tail(&path).is_some_and(|t| codex_going(&t)) {
+                    return Some(true);
+                }
+                seen = Some(false);
+            }
+        }
+    }
+    seen
+}
+
 fn tail(path: &Path) -> Option<String> {
     let mut f = std::fs::File::open(path).ok()?;
     let len = f.metadata().ok()?.len();
