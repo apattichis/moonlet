@@ -24,7 +24,7 @@ pub struct Tab {
 /// The few words a terminal leaves for the programs in it that say which tab they're in. Nothing else is read.
 const TOLD: &[&str] = &[
     "WEZTERM_PANE", "WEZTERM_UNIX_SOCKET", "WEZTERM_EXECUTABLE", "KITTY_WINDOW_ID", "KITTY_LISTEN_ON", "TMUX", "TMUX_PANE",
-    "KONSOLE_DBUS_SERVICE", "KONSOLE_DBUS_SESSION", "KONSOLE_DBUS_WINDOW", "WINDOWID",
+    "KONSOLE_DBUS_SERVICE", "KONSOLE_DBUS_SESSION", "KONSOLE_DBUS_WINDOW", "WINDOWID", "WARP_FOCUS_URL",
 ];
 
 /// What the terminal told this process (a hook's, which has its agent's).
@@ -107,6 +107,14 @@ fn kitty(tab: &Tab, client: Option<u32>) -> Option<Say> {
         None => format!("id:{}", tab.word("KITTY_WINDOW_ID").filter(|w| is_number(w))?),
     };
     Some(say(&["kitty", "@", "--to", to, "focus-window", "--match", &which]))
+}
+
+/// Warp's tab: each one gives the programs in it a link that goes straight back to it, no permission asked. Inside
+/// tmux the link is old (the tab tmux started in), so it's left alone there.
+fn warp(tab: &Tab) -> Option<&str> {
+    let link = tab.word("WARP_FOCUS_URL").filter(|_| tab.tmux().is_none())?;
+    let id = link.strip_prefix("warp://session/")?;
+    (!id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-')).then_some(link)
 }
 
 /// Konsole's tab, over D-Bus.
@@ -219,6 +227,8 @@ pub fn select(app: &str, tab: &Tab, window: Option<u64>) -> bool {
             wezterm(tab, tty, list.as_deref()).is_some_and(|c| run(&c, &socket).is_some())
         }
         "kitty" => kitty(tab, client.as_ref().map(|c| c.pid)).is_some_and(|c| run(&c, &[]).is_some()),
+        // Warp's app is "Warp" or "WarpPreview" on a Mac, its program "warp" on Windows and "warp-terminal" on Linux.
+        w if w.starts_with("warp") => warp(tab).is_some_and(|link| crate::system::open_link(link).is_ok()),
         #[cfg(target_os = "macos")]
         "terminal" => tty.and_then(terminal_script).is_some_and(osascript),
         #[cfg(target_os = "macos")]
@@ -378,6 +388,18 @@ mod tests {
         for bad in ["", "ttys003", "/dev/", "/dev/x\" then do shell script \"y", "/dev/tty s", "/etc/passwd"] {
             assert_eq!((terminal_script(bad), iterm_script(bad)), (None, None), "{bad}");
         }
+    }
+
+    #[test]
+    fn warp_goes_by_the_link_its_tab_was_given() {
+        let link = "warp://session/0f6c1c8e-3b1a-4c55-9a51-2f0e8f6d7a10";
+        assert_eq!(warp(&tab(&[("WARP_FOCUS_URL", link)])), Some(link));
+        for bad in ["warp://session/", "warp://action/new_tab?path=/tmp", "https://x.dev/warp://session/1", "warp://session/a b", "warp://session/0f6c;rm"] {
+            assert_eq!(warp(&tab(&[("WARP_FOCUS_URL", bad)])), None, "{bad}");
+        }
+        // Inside tmux, what it told is the tab that started tmux, which may not be this one.
+        assert_eq!(warp(&tab(&[("WARP_FOCUS_URL", link), ("TMUX", "/tmp/tmux-501/default,1,0"), ("TMUX_PANE", "%3")])), None);
+        assert!(TOLD.contains(&"WARP_FOCUS_URL"), "the hook keeps it");
     }
 
     #[test]
