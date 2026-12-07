@@ -915,7 +915,14 @@ fn open_data_folder() -> Result<(), String> {
 
 /// A full-screen app or a presentation is in front.
 #[tauri::command]
-fn busy() -> bool {
+fn busy(app: AppHandle) -> bool {
+    // On a Mac AppKit answers it, on the main thread only.
+    #[cfg(target_os = "macos")]
+    if objc2::MainThreadMarker::new().is_none() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        return app.run_on_main_thread(move || drop(tx.send(system::busy()))).is_ok() && rx.recv_timeout(Duration::from_millis(500)).unwrap_or(false);
+    }
+    let _ = app;
     system::busy()
 }
 

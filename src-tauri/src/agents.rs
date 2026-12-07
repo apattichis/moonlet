@@ -537,7 +537,10 @@ fn moonlet_commands(config: &Value) -> Vec<(String, String)> {
 /// running when its hooks last changed hasn't loaded Moonlet's, and goes unheard until it's restarted.
 pub fn needs_restart(agent: Agent) -> bool {
     agent == Agent::Codex
-        && std::fs::metadata(agent.config_path(None)).and_then(|m| m.modified()).is_ok_and(|changed| crate::host::started_before("codex.exe", changed))
+        && std::fs::metadata(agent.config_path(None))
+            .and_then(|m| m.modified())
+            // The app's background server and the CLI are both "codex" (on a Mac the app itself is "Codex" too).
+            .is_ok_and(|changed| crate::host::started_before(if cfg!(windows) { "codex.exe" } else { "codex" }, changed))
 }
 
 pub fn status(agent: Agent) -> Status {

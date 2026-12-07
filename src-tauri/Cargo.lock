@@ -2408,6 +2408,7 @@ dependencies = [
  "getrandom 0.3.4",
  "gtk",
  "log",
+ "objc2",
  "objc2-app-kit",
  "raw-window-handle",
  "rusqlite",

@@ -306,9 +306,8 @@ fn find(project: &str, table: &Table) -> Option<Host> {
     }
 }
 
-/// Whether a running process of `program` (e.g. "codex.exe") started before `since`, so it loaded its hooks
-/// before they last changed. Windows; elsewhere false.
-#[cfg_attr(not(windows), allow(unused_variables))]
+/// Whether a running process of `program` ("codex.exe" on Windows, "codex" elsewhere) started before `since`, so it
+/// loaded its hooks before they last changed.
 pub fn started_before(program: &str, since: std::time::SystemTime) -> bool {
     #[cfg(windows)]
     {
@@ -323,7 +322,25 @@ pub fn started_before(program: &str, since: std::time::SystemTime) -> bool {
         })
     }
     #[cfg(not(windows))]
-    false
+    {
+        // Every program with when it started; the C locale keeps the date in one shape.
+        let Ok(out) = std::process::Command::new("ps").env("LC_ALL", "C").args(["-axo", "lstart=,comm="]).output() else { return false };
+        let since = chrono::DateTime::<chrono::Local>::from(since);
+        String::from_utf8_lossy(&out.stdout).lines().any(|line| started_at(line, program).is_some_and(|at| at < since))
+    }
+}
+
+/// When the program on a line of `ps -o lstart=,comm=` started, if it's `program` (by its file's name, any case):
+/// "Mon Dec  7 10:13:11 2026 /Applications/Codex.app/Contents/MacOS/Codex".
+#[cfg_attr(windows, allow(dead_code))]
+fn started_at(line: &str, program: &str) -> Option<chrono::DateTime<chrono::Local>> {
+    let words: Vec<&str> = line.split_whitespace().collect();
+    let path = words.get(5..)?.join(" ");
+    if !path.rsplit('/').next()?.eq_ignore_ascii_case(program) {
+        return None;
+    }
+    let when = chrono::NaiveDateTime::parse_from_str(&words.get(..5)?.join(" "), "%a %b %e %H:%M:%S %Y").ok()?;
+    when.and_local_timezone(chrono::Local).earliest()
 }
 
 /// The session's window, while it's still open.
@@ -1154,6 +1171,13 @@ mod tests {
         assert_eq!(bundle_of("/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal"), Some("/System/Applications/Utilities/Terminal.app"));
         assert_eq!(bundle_of("node"), None);
         assert_eq!(bundle_of("-zsh"), None);
+        // When a program started, as `ps` says it: Codex's app or its terminal, opened before its hooks changed.
+        let at = started_at("Mon Dec  7 10:13:11 2026 /Applications/Codex.app/Contents/MacOS/Codex", "codex").unwrap();
+        assert_eq!(at.format("%Y-%m-%d %H:%M:%S").to_string(), "2026-12-07 10:13:11");
+        assert!(started_at("Tue Dec 15 09:05:00 2026 /opt/homebrew/bin/codex", "codex").is_some(), "the CLI, a two-digit day");
+        assert!(started_at("Mon Dec  7 10:13:11 2026 /Applications/Codex Helper.app/Contents/MacOS/Codex Helper", "codex").is_none());
+        assert!(started_at("Mon Dec  7 10:13:11 2026 codex", "codex").is_some(), "Linux gives the name alone");
+        assert!(started_at("garbage", "codex").is_none());
         // The app in front, as Launch Services says it, to go back to after the panel.
         assert_eq!(lsappinfo_pid("\"pid\"=1234\n"), Some(1234));
         assert_eq!(lsappinfo_pid("\"pid\"=[ NULL ]"), None);

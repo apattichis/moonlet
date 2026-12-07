@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useNow } from "../../hooks";
 import { isTauri } from "../../live";
+import { isMac } from "../../platform";
 import { PLANS, setAgentPref, type Prefs } from "../../prefs";
 import { AGENT_NAMES, AGENT_ORDER, CAN_APPROVE, showsLimits, type AgentId } from "../../types";
 import { DEMO_LEAN } from "../data";
@@ -327,7 +328,11 @@ function AgentPage({ s, view, hub, prefs, now, onOrb, lean, onLean }: {
             )}
             {st.tone === "on" && s.needsRestart && (
               <div className="agx-warn">
-                <span>{name} was already open when its hooks changed, so it hasn't loaded Moonlet's. Quit {name} (the ChatGPT app, and codex in any terminal) and open it again.</span>
+                <span>
+                  {isMac
+                    ? `${name} was already open when its hooks changed, so it hasn't loaded Moonlet's. Quit the Codex app with ⌘Q (closing its window keeps it running), and codex in any terminal, then open it again.`
+                    : `${name} was already open when its hooks changed, so it hasn't loaded Moonlet's. Quit ${name} (the ChatGPT app, and codex in any terminal) and open it again.`}
+                </span>
               </div>
             )}
             <div className="agx-figs">

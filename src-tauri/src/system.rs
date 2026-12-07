@@ -52,7 +52,18 @@ pub fn busy() -> bool {
     {
         crate::linux::full_screen()
     }
-    #[cfg(not(any(windows, target_os = "linux")))]
+    // What the app in front has put into effect: full screen, or a presentation's hidden menu bar and Dock. AppKit
+    // answers on the main thread only (the `busy` command takes it there).
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_app_kit::{NSApplication, NSApplicationPresentationOptions as Shown};
+        objc2::MainThreadMarker::new().is_some_and(|main| {
+            NSApplication::sharedApplication(main)
+                .currentSystemPresentationOptions()
+                .intersects(Shown::FullScreen | Shown::HideMenuBar | Shown::HideDock | Shown::DisableProcessSwitching)
+        })
+    }
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     false
 }
 
