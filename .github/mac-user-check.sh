@@ -364,6 +364,27 @@ if [ -d /Applications/Codex.app ]; then
   check "asked by name, the Codex app takes its own chat's link" "[ \"\$(front)\" = Codex ]"
 fi
 
+# --- A chat in Cursor (its hooks, which Grok Build shares) whose window Moonlet didn't catch: clicked, it opens in
+# Cursor, never in Finder. The real Cursor app is installed here.
+mkdir -p /tmp/cursorapp
+cu() { printf '{"hook_event_name":"%s","conversation_id":"c0c0c0c0-0000-4000-8000-0000000000c0","generation_id":"g1","workspace_roots":["/tmp/cursorapp"]%s}' "$1" "${2:-}" | "$EXE" hook cursor > /dev/null; }
+cu sessionStart
+cu beforeSubmitPrompt ',"prompt":"Polish the cursorapp page"'
+sleep 2
+check "a chat in Cursor shows up" "[ \$(says 'c0c0c0c0 cursor working') -ge 1 ]"
+if [ -d /Applications/Cursor.app ]; then
+  finder; away
+  "$M" click "$OX" "$OY"; sleep 1.2
+  shot cursor-panel
+  row cursorapp
+  OPENED=$(says ' opened: ')
+  num "$RX" && "$M" click "$RX" "$RY"
+  within "[ \"\$(front)\" = Cursor ]" 20
+  echo "      in front: $(front); last: $(grep ' opened: ' "$LOG" | tail -1)"
+  shot cursor-opened
+  check "clicking a Cursor chat brings Cursor forward, never Finder" "[ \"\$(front)\" = Cursor ]"
+fi
+
 # --- Codex already open when its hooks changed (its app runs for days): the Agents page says to quit it with ⌘Q,
 # since closing its window keeps it running. A program named codex, started before the change.
 cp /bin/sleep /tmp/u/codex

@@ -100,7 +100,8 @@ fn mac_full_screen() -> bool {
         let Some(dict) = w.get(bounds).and_then(|v| v.downcast::<CFDictionary>().ok()) else { return false };
         let mut rect = CGRect::default();
         // SAFETY: a window's bounds dictionary, read into a rect on the stack.
-        unsafe { CGRectMakeWithDictionaryRepresentation(Some(&*dict), &mut rect) } && screens.iter().any(|&s| covers(s, rect))
+        let read = unsafe { CGRectMakeWithDictionaryRepresentation(Some(&*dict), &mut rect) };
+        read && screens.iter().any(|&s| covers(s, rect))
     })
 }
 
