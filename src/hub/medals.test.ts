@@ -155,3 +155,23 @@ describe("insights", () => {
     expect(out.length).toBeGreaterThan(0);
   });
 });
+
+describe("handoff medals", () => {
+  it("counts first-try tasks only on days corrections were counted", () => {
+    // Twenty old days of four tasks each, from before corrections were counted: none of them is first-try.
+    const old = history(range(40, 21), () => ({ tasks: { claude: 4 } }));
+    expect(find(old, "firsttry").level).toBe(0);
+    // Twelve days of three tasks, one corrected each: 24 first-try tasks.
+    const days = history(range(11, 0), () => ({ tasks: { claude: 3 }, steered: 1, steersSpec: 1, rework: true }));
+    const m = find(days, "firsttry");
+    expect(m.level).toBe(1);
+    expect(m.toNext).toBe("24 of 100 first-try tasks");
+  });
+
+  it("earns Clear brief for few corrections from your brief, with enough tasks", () => {
+    const few = history(range(9, 0), () => ({ tasks: { claude: 3 }, steersSpec: 0, steersAgent: 2, rework: true }));
+    expect(find(few, "clearbrief").level).toBe(1); // 30 tasks, none corrected for the brief: bronze (20+ tasks)
+    const lots = history(range(9, 0), () => ({ tasks: { claude: 3 }, steersSpec: 2, rework: true }));
+    expect(find(lots, "clearbrief").level).toBe(0);
+  });
+});

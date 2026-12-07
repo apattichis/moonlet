@@ -12,6 +12,9 @@ interface ProjectTime {
   ms: number;
   tasks?: number;
   chats?: number;
+  /** Corrections on its tasks, by where they came from (tasks.rs `steer`). */
+  steersSpec?: number;
+  steersAgent?: number;
 }
 
 /** One agent's tokens in a day by kind, and each kind's value at API prices (stats.rs Mix). */
@@ -43,6 +46,13 @@ export interface DaySummary {
   fastestApprovalMs: number;
   longestTurnMs: number;
   longestTurnProject: string;
+  /** Corrections you made mid-task: from your brief, or from the agent's work (cores with rework tracking). */
+  steersSpec?: number;
+  steersAgent?: number;
+  /** Tasks that needed at least one correction. */
+  steered?: number;
+  /** Corrections were counted this day, so its other tasks shipped on the first try. */
+  rework?: boolean;
 }
 
 export interface History {

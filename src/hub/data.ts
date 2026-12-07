@@ -58,6 +58,34 @@ export const DEMO_LEAN: LeanStatus[] = [
 /** No days off in the last weeks, so the current streak is also the longest. */
 const STREAK = 46;
 
+/** Rework tracking began this many days ago in the preview. */
+const REWORK_DAYS = 75;
+/** Steady noise from a day and a slot, apart from `rand` so the rest of the demo stays as it was. */
+const noise = (n: number, k: number) => {
+  const x = Math.sin(n * 12.9898 + k * 78.233) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+/** Corrections on a demo day: briefs get clearer over the weeks, the agent's misses hold about steady. */
+function demoRework(n: number, tasks: number, projects: { name: string; tasks?: number; steersSpec?: number; steersAgent?: number }[]) {
+  if (n > REWORK_DAYS) return {};
+  const specRate = 0.12 + 0.5 * (n / REWORK_DAYS);
+  const agentRate = 0.18 + 0.08 * noise(n, 1);
+  let steersSpec = 0;
+  let steersAgent = 0;
+  projects.forEach((p, i) => {
+    const t = p.tasks ?? 0;
+    // billing-service gets the vaguest briefs; the others even out.
+    const lean = p.name === "billing-service" ? 1.8 : 1;
+    p.steersSpec = Math.round(t * specRate * lean * (0.6 + 0.8 * noise(n, 10 + i)));
+    p.steersAgent = Math.round(t * agentRate * (0.6 + 0.8 * noise(n, 30 + i)));
+    steersSpec += p.steersSpec;
+    steersAgent += p.steersAgent;
+  });
+  const steered = Math.min(tasks, Math.round((steersSpec + steersAgent) * 0.7));
+  return { steersSpec, steersAgent, steered, rework: true };
+}
+
 /** A day of work: evenings heavier, weekends lighter, a few days off before the streak. */
 function demoDay(n: number): DaySummary | undefined {
   const date = daysAgo(n);
@@ -89,10 +117,11 @@ function demoDay(n: number): DaySummary | undefined {
   }
   const approvals = 2 + Math.round(rand() * 12);
   let output: Record<AgentId, number>;
+  let tasks: Record<AgentId, number>;
   return {
     date: dateKey(date),
     agentMs,
-    tasks: by((a) => per(a, MIX[a].tasks)),
+    tasks: (tasks = by((a) => per(a, MIX[a].tasks))),
     sessions: by(() => 1 + Math.round(rand() * 3)),
     output: (output = by((a) => Math.round(per(a, MIX[a].output) * (a === "claude" && n < LEAN_DAYS_AGO ? LEAN_CUT : 1)))),
     cost: by((a) => per(a, MIX[a].cost)),
@@ -107,6 +136,7 @@ function demoDay(n: number): DaySummary | undefined {
     fastestApprovalMs: approvals ? Math.round(900 + rand() * 4_000) : 0,
     longestTurnMs: Math.round((8 + rand() * 100) * 60_000),
     longestTurnProject: PROJECTS[Math.floor(rand() * PROJECTS.length)][0],
+    ...demoRework(n, AGENT_ORDER.reduce((a, x) => a + tasks[x], 0), projects),
   };
 }
 

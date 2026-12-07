@@ -29,6 +29,18 @@ pub struct DaySession {
     /// What the agent itself reported this session cost today (Claude Code).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub exact_cost: Option<f64>,
+    /// Corrections you made mid-task, by where they came from (tasks.rs `steer`): your brief, or the agent's work.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub steers_spec: u32,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub steers_agent: u32,
+    /// Tasks that needed at least one correction. The rest shipped on the first try.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub steered: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 #[derive(Serialize, Deserialize, Default, Clone)]
@@ -42,6 +54,10 @@ pub struct Day {
     pub approval_ms: u64,
     pub fastest_approval_ms: u64,
     pub sessions: BTreeMap<String, DaySession>,
+    /// Corrections were being counted this day (Moonlet with rework tracking), so its tasks without any shipped on the first
+    /// try. Older days say nothing either way.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub rework: bool,
 }
 
 /// One day, ready to show: totals per agent and costs at today's prices.
@@ -66,6 +82,11 @@ pub struct DaySummary {
     pub fastest_approval_ms: u64,
     pub longest_turn_ms: u64,
     pub longest_turn_project: String,
+    pub steers_spec: u32,
+    pub steers_agent: u32,
+    pub steered: u32,
+    /// Corrections were counted this day: only then do its tasks without any count as first-try.
+    pub rework: bool,
 }
 
 #[derive(Serialize)]
@@ -76,6 +97,8 @@ pub struct ProjectTime {
     pub ms: u64,
     pub tasks: u32,
     pub chats: u32,
+    pub steers_spec: u32,
+    pub steers_agent: u32,
 }
 
 /// One agent's tokens by kind, and what each kind is worth at API prices (models no price list has count
@@ -216,9 +239,26 @@ impl Store {
 
     /// A turn finished; `task` if it counted one (tasks.rs).
     pub fn add_turn(&mut self, id: &str, agent: &str, project: &str, turn_ms: u64, task: bool) {
-        let s = Self::session(self.today(), id, agent, project);
+        let day = self.today();
+        day.rework = true;
+        let s = Self::session(day, id, agent, project);
         s.tasks += task as u32;
         s.longest_turn_ms = s.longest_turn_ms.max(turn_ms);
+    }
+
+    /// A correction mid-task; `steered` when it made the task a steered one.
+    pub fn add_steer(&mut self, id: &str, agent: &str, project: &str, kind: crate::tasks::Steer, steered: bool) {
+        let s = Self::session(self.today(), id, agent, project);
+        match kind {
+            crate::tasks::Steer::Spec => s.steers_spec += 1,
+            crate::tasks::Steer::Agent => s.steers_agent += 1,
+        }
+        s.steered += steered as u32;
+    }
+
+    /// A task counted that had already been corrected on its way.
+    pub fn add_steered(&mut self, id: &str, agent: &str, project: &str) {
+        Self::session(self.today(), id, agent, project).steered += 1;
     }
 
     pub fn add_tokens(&mut self, id: &str, agent: &str, project: &str, model: &str, tokens: &Tokens) {
@@ -269,14 +309,20 @@ impl Store {
                     approvals: d.approvals,
                     approval_ms: d.approval_ms,
                     fastest_approval_ms: d.fastest_approval_ms,
+                    rework: d.rework,
                     ..DaySummary::default()
                 };
-                let mut projects: BTreeMap<(String, String), (u64, u32, u32)> = BTreeMap::new();
+                // Per project and agent: time, tasks, chats, and corrections from the brief and from the work.
+                type Totals = (u64, u32, u32, u32, u32);
+                let mut projects: BTreeMap<(String, String), Totals> = BTreeMap::new();
                 for s in d.sessions.values() {
                     let agent = s.agent.clone();
                     *out.agent_ms.entry(agent.clone()).or_default() += s.working_ms;
                     *out.tasks.entry(agent.clone()).or_default() += s.tasks;
                     *out.sessions.entry(agent.clone()).or_default() += 1;
+                    out.steers_spec += s.steers_spec;
+                    out.steers_agent += s.steers_agent;
+                    out.steered += s.steered;
                     *out.output.entry(agent.clone()).or_default() += s.tokens.values().map(|t| t.output).sum::<u64>();
                     let mut estimate = 0.0;
                     let mix = out.mix.entry(agent.clone()).or_default();
@@ -302,14 +348,14 @@ impl Store {
                     *out.cost.entry(agent.clone()).or_default() += s.exact_cost.unwrap_or(estimate);
                     if s.working_ms > 0 {
                         let p = projects.entry((s.project.clone(), agent)).or_default();
-                        *p = (p.0 + s.working_ms, p.1 + s.tasks, p.2 + 1);
+                        *p = (p.0 + s.working_ms, p.1 + s.tasks, p.2 + 1, p.3 + s.steers_spec, p.4 + s.steers_agent);
                     }
                     if s.longest_turn_ms > out.longest_turn_ms {
                         out.longest_turn_ms = s.longest_turn_ms;
                         out.longest_turn_project = s.project.clone();
                     }
                 }
-                out.projects = projects.into_iter().map(|((name, agent), (ms, tasks, chats))| ProjectTime { name, agent, ms, tasks, chats }).collect();
+                out.projects = projects.into_iter().map(|((name, agent), (ms, tasks, chats, steers_spec, steers_agent))| ProjectTime { name, agent, ms, tasks, chats, steers_spec, steers_agent }).collect();
                 out
             })
             .collect();

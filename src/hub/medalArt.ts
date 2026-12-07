@@ -120,6 +120,18 @@ function emblem(m: Medal, C: string): string {
       }
       return out + s(`M60 60L${f(x)} ${f(y)}`, 2.4);
     }
+    case "firsttry": {
+      // "1st" struck in the middle, ringed by the share of your tasks that landed with no fixes.
+      const share = clamp(v[0], 0.04, 1) * 360;
+      return `<circle cx="60" cy="60" r="25" fill="none" stroke="${C}" stroke-width="1.2" opacity=".45"/>${share >= 359.9 ? ring(25, 4) : s(arc(25, 0, share), 4)}<text x="60" y="61" text-anchor="middle" dominant-baseline="central" font-size="22" font-weight="700" fill="${C}" style="font-stretch:120%">1<tspan font-size="11" dy="-7">st</tspan></text>`;
+    }
+    case "clearbrief": {
+      // A speech bubble with three even lines: an ask that says what it wants. A clear month earns it a spark.
+      let out = s("M36 42a8 8 0 0 1 8-8h32a8 8 0 0 1 8 8v20a8 8 0 0 1-8 8H58l-11 9v-9h-3a8 8 0 0 1-8-8z", 2.3);
+      [45, 52, 59].forEach((y, i) => (out += s(`M45 ${y}h${i === 2 ? 18 : 30}`, 2)));
+      if (v[0] < 0.15) out += `<path d="M85 27l1.3 3.7L90 32l-3.7 1.3L85 37l-1.3-3.7L80 32l3.7-1.3z" fill="${C}"/>`;
+      return out;
+    }
     case "zerowait":
       return `<path d="M64 33 46 63h13l-4 24 19-31H61z" fill="none" stroke="${C}" stroke-width="2.4" stroke-linejoin="round"/>`;
     case "unbroken": {
@@ -184,6 +196,7 @@ const TIER_WORDS = ["bronze", "silver", "gold"];
 const SHAPES: Record<string, [number, number][]> = {
   orchestrate: [[-32, -18], [10, -40], [30, 8]],
   delegate: [[-36, 20], [-12, -26], [18, -6], [38, 30]],
+  handoff: [[-22, -14], [22, 18]],
   respond: [[-20, -16], [22, 20]],
   sustain: [[-28, 26], [0, -32], [32, 4]],
 };

@@ -9,7 +9,7 @@ import { setPref, type Prefs } from "../../prefs";
 import { daysLeft, phase, toNextTrail, TRAILS, trailsFor, wearing, type TrailId } from "../../streak";
 import { bonusStars, share, thisWeek, toGo, type Challenge } from "../challenge";
 import { medalSvg, constellation, metalOf } from "../medalArt";
-import { builderStyle, closest, FAMILIES, rank, RANKS, TIER_NAMES, type Medal, type MedalId } from "../medals";
+import { builderStyle, closest, FAMILIES, firstTryOn, rank, RANKS, TIER_NAMES, type Medal, type MedalId } from "../medals";
 import { COMPARE, comparison, FREEZE_EVERY, MAX_FREEZES, monthPace, planValue, type Days, type StreakInfo } from "../model";
 import { Heading, Jump, jumpTo } from "../sections";
 import type { Hub } from "../useHub";
@@ -112,6 +112,9 @@ export function Progress({ hub, prefs, streak, list, onShareMedal, onGo }: { hub
           ))}
         </section>
 
+        <Heading id="rework" title="Rework" about="How often work lands without fixes, and why the rest needed them." />
+        <Rework days={days} />
+
         <Heading id="value" title="Value" about="What your agents' work would cost at API prices." />
         <PlanValue days={days} prefs={prefs} onGo={onGo} />
         <Compare days={days} />
@@ -126,8 +129,64 @@ const PARTS = [
   ["streak", "Streak"],
   ["trails", "Trails"],
   ["medals", "Medals"],
+  ["rework", "Rework"],
   ["value", "Value"],
 ] as const;
+
+/** The last 30 days of fixes, on days Moonlet counted them: tasks, first-try tasks, and fixes by cause. */
+export function fixesLately(days: Days) {
+  const month = days.last(30).filter((d) => d.s?.rework);
+  return {
+    tasks: month.reduce((a, d) => a + d.tasks, 0),
+    first: month.reduce((a, d) => a + firstTryOn(d), 0),
+    unclear: month.reduce((a, d) => a + (d.s?.steersSpec ?? 0), 0),
+    mistakes: month.reduce((a, d) => a + (d.s?.steersAgent ?? 0), 0),
+  };
+}
+
+/** One number that matters (tasks that landed first try) and the fixes the rest took, split by cause. */
+function Rework({ days }: { days: Days }) {
+  const r = useMemo(() => fixesLately(days), [days]);
+  const share = r.tasks ? r.first / r.tasks : 0;
+  const fixes = r.unclear + r.mistakes;
+  const C = 2 * Math.PI * 52;
+  return (
+    <section className="tile s6 rwk">
+      <div className="rwk-ring" role="img" aria-label={`${Math.round(share * 100)}% of tasks landed first try`}>
+        <svg viewBox="0 0 120 120" width="120" height="120" aria-hidden="true">
+          <circle cx="60" cy="60" r="52" className="rwk-track" />
+          <circle cx="60" cy="60" r="52" className="rwk-fill" strokeDasharray={`${C * share} ${C}`} transform="rotate(-90 60 60)" />
+        </svg>
+        <span>
+          <b>{r.tasks ? `${Math.round(share * 100)}%` : "–"}</b>
+          <small>first try</small>
+        </span>
+      </div>
+      <div className="rwk-body">
+        <div className="t-lbl">Last 30 days</div>
+        <div className="rwk-head">{r.tasks ? `${r.first} of ${r.tasks} tasks needed no fixes` : "Counting from your next task"}</div>
+        {fixes > 0 && (
+          <>
+            <div className="rwk-bar" aria-hidden="true">
+              <i className="u" style={{ flexGrow: r.unclear }} />
+              <i className="m" style={{ flexGrow: r.mistakes }} />
+            </div>
+            <div className="rwk-keys">
+              <span>
+                <i className="u" />
+                <b>{r.unclear}</b> unclear {r.unclear === 1 ? "ask" : "asks"}
+              </span>
+              <span>
+                <i className="m" />
+                <b>{r.mistakes}</b> agent {r.mistakes === 1 ? "mistake" : "mistakes"}
+              </span>
+            </div>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
 
 /** One thing to go for: what it is, how far, and what it gives you. */
 interface GoalProps {

@@ -144,3 +144,24 @@
 .light .pg-ladder span.got{background:radial-gradient(circle at 35% 30%,#6A7286,#3D4554)}
 .pg-ladder span.on{outline:1.5px solid var(--ion);outline-offset:3px;margin:0 4px}
 .pg-ladder i{flex:1;height:3px;margin:0 5px;border-radius:2px;background:linear-gradient(var(--ion),var(--ion)) 0 0/var(--w) 100% no-repeat,var(--hair-2)}
+
+
+/* Rework: one number and the split behind it. Unclear asks in ion blue, agent mistakes in ember. */
+.rwk{flex-direction:row;align-items:center;gap:32px;padding:24px 28px}
+.rwk-ring{position:relative;flex-shrink:0;width:120px;height:120px}
+.rwk-ring svg{display:block}
+.rwk-track{fill:none;stroke:var(--track);stroke-width:8}
+.rwk-fill{fill:none;stroke:var(--lichen);stroke-width:8;stroke-linecap:round;transition:stroke-dasharray .8s cubic-bezier(.2,.8,.2,1)}
+.rwk-ring span{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.rwk-ring b{font-size:28px;font-weight:640;font-variant-numeric:tabular-nums;line-height:1;font-stretch:110%}
+.rwk-ring small{margin-top:4px;font-size:11.5px;color:var(--text-3)}
+.rwk-body{flex:1;min-width:0}
+.rwk-head{margin-top:6px;font-size:18px;font-weight:600;letter-spacing:-.01em}
+.rwk-bar{display:flex;gap:3px;height:6px;margin-top:18px;border-radius:999px;overflow:hidden}
+.rwk-bar i{display:block;flex-basis:0;min-width:6px}
+.rwk-keys{display:flex;gap:24px;margin-top:12px;font-size:12.5px;color:var(--text-2)}
+.rwk-keys span{display:flex;align-items:center;gap:8px}
+.rwk-keys b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.rwk-keys i{width:8px;height:8px;border-radius:50%}
+.rwk .u{background:var(--ion)}
+.rwk .m{background:var(--ember)}

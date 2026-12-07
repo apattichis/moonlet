@@ -8,12 +8,13 @@ import { planPrice, type Prefs } from "../prefs";
 import { AGENT_ORDER } from "../types";
 import { daysAgo, NOVEL, type Day, type Days, type StreakInfo } from "./model";
 
-export type Family = "orchestrate" | "delegate" | "respond" | "sustain";
-export type MedalId = "conductor" | "fullorbit" | "worlds" | "autopilot" | "bigday" | "shipped" | "novelist" | "unblocked" | "zerowait" | "unbroken" | "comeback" | "paid";
+export type Family = "orchestrate" | "delegate" | "handoff" | "respond" | "sustain";
+export type MedalId = "conductor" | "fullorbit" | "worlds" | "autopilot" | "bigday" | "shipped" | "novelist" | "firsttry" | "clearbrief" | "unblocked" | "zerowait" | "unbroken" | "comeback" | "paid";
 
 export const FAMILIES: { id: Family; name: string; about: string }[] = [
   { id: "orchestrate", name: "Orchestrate", about: "Many agents and projects at once" },
   { id: "delegate", name: "Delegate", about: "Work you hand over" },
+  { id: "handoff", name: "Handoff", about: "Work that lands without fixes" },
   { id: "respond", name: "Respond", about: "How fast you unblock your agents" },
   { id: "sustain", name: "Sustain", about: "Coming back, and what it's worth" },
 ];
@@ -263,6 +264,7 @@ export function medals(days: Days, prefs: Prefs, streak: StreakInfo = days.strea
     );
   }
 
+  out.push(firstTry(days), clearBrief(days));
   out.push(unblocked(days));
 
   // Zero wait (hidden): an answer in under two seconds.
@@ -307,6 +309,83 @@ export function medals(days: Days, prefs: Prefs, streak: StreakInfo = days.strea
   out.push(comeback(days));
   out.push(paid(days, prefs));
   return out;
+}
+
+/** Tasks that shipped with no correction, on days Moonlet counted corrections (older days can't say). */
+export const firstTryOn = (d: Day) => (d.s?.rework ? Math.max(0, d.tasks - (d.s.steered ?? 0)) : 0);
+
+/** First try: tasks that needed no correction, all time. Counted per task, so splitting work up never helps. */
+function firstTry(days: Days): Medal {
+  const at = [10, 100, 500];
+  const c = climb(days.all, firstTryOn, at, true);
+  const next = at.find((t) => t > c.value);
+  const tracked = days.all.filter((d) => d.s?.rework);
+  const tasks = tracked.reduce((a, d) => a + d.tasks, 0);
+  return medal({
+    id: "firsttry",
+    family: "handoff",
+    name: "First try",
+    why: "A task that needs no fixes usually started from a clear ask. It counts per task, not per message, so more calls or smaller messages never help.",
+    hidden: false,
+    tiers: tiers(at, (t) => `${n(t)} first-try tasks`, c.earned),
+    value: c.value,
+    best: c.value ? `${n(c.value)} of ${n(tasks)} tasks on the first try` : "",
+    toNext: next ? `${n(c.value)} of ${n(next)} first-try tasks` : `${n(c.value)} first-try tasks`,
+    art: [tasks ? c.value / tasks : 0],
+  });
+}
+
+/** Fixes from an unclear ask per task, over a stretch of days, and how many tasks that covers. */
+function briefRate(list: Day[]) {
+  const tracked = list.filter((d) => d.s?.rework);
+  const tasks = tracked.reduce((a, d) => a + d.tasks, 0);
+  const spec = tracked.reduce((a, d) => a + (d.s?.steersSpec ?? 0), 0);
+  return { tasks, spec, rate: tasks ? spec / tasks : 0 };
+}
+
+/** Clear ask: few fixes that come from an unclear ask, over 30 days with enough tasks. Lower is better. */
+function clearBrief(days: Days): Medal {
+  const goals = [
+    { r: 0.3, min: 20 },
+    { r: 0.15, min: 50 },
+    { r: 0.05, min: 100 },
+  ];
+  const all = days.all;
+  const earned: (Date | undefined)[] = goals.map(() => undefined);
+  let from = 0;
+  for (let i = 0; i < all.length; i++) {
+    while (all[i].date.getTime() - all[from].date.getTime() >= 30 * DAY) from++;
+    const w = briefRate(all.slice(from, i + 1));
+    goals.forEach((g, k) => {
+      if (!earned[k] && w.tasks >= g.min && w.rate < g.r) earned[k] = all[i].date;
+    });
+  }
+  const now = briefRate(days.last(30));
+  const pct = (r: number) => `${Math.round(r * 100)}%`;
+  const t: Tier[] = goals.map((g, k) => ({ at: g.r, label: `under ${pct(g.r)} unclear asks, ${g.min}+ tasks`, earned: earned[k] }));
+  const level = t.filter((x) => x.earned).length;
+  const goal = goals[level];
+  const progress = goal ? clamp01(Math.min(now.tasks / goal.min, now.rate ? goal.r / now.rate : now.tasks ? 1 : 0)) : 1;
+  return {
+    id: "clearbrief",
+    family: "handoff",
+    name: "Clear ask",
+    why: "Fixes from an unclear or changing ask are yours to cut, not the agent's: say what done looks like up front.",
+    hidden: false,
+    tiers: t,
+    level,
+    next: t[level],
+    progress,
+    best: now.tasks ? `${now.spec} unclear asks over ${now.tasks} tasks, ${pct(now.rate)}` : "",
+    toNext: !now.tasks
+      ? "Counts from your next tasks on"
+      : !goal
+        ? `${pct(now.rate)} unclear asks`
+        : now.tasks < goal.min
+          ? `${now.tasks} of ${goal.min} tasks in 30 days`
+          : `${pct(now.rate)} unclear asks, under ${pct(goal.r)} next`,
+    art: [now.rate],
+  };
 }
 
 /** Unblocked: your average answer over 30 days, with enough answers to count. Lower is better. */
@@ -453,7 +532,7 @@ export const RANKS: [number, string][] = [
   [25, "Far side"],
   [32, "Deep space"],
 ];
-export const MAX_POINTS = 36;
+export const MAX_POINTS = 42;
 
 /** Each tier lights a star: bronze one, silver two, gold three; a hidden medal lights three. */
 export const points = (m: Medal) => (m.hidden ? m.level * 3 : m.level);

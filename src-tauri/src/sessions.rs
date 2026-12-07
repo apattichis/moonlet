@@ -320,9 +320,20 @@ impl Inner {
         let cut_short = self.sessions.get(id).is_some_and(|s| s.status == Status::Working);
         self.set_status(id, Status::Working, now);
         let s = self.sessions.get_mut(id).expect("inserted above");
-        if crate::tasks::starts_new(prompt, now, s.last_end, if cut_short { Some(now) } else { s.stopped_at }) {
+        let stopped = if cut_short { Some(now) } else { s.stopped_at };
+        let came_back = s.work.acted
+            && s.last_end.is_some_and(|end| now.saturating_sub(end) < crate::tasks::NEW_AFTER_MS)
+            && crate::tasks::says_it_broke(prompt);
+        if !came_back && crate::tasks::starts_new(prompt, now, s.last_end, stopped) {
             s.work = Default::default();
+        } else if let Some(kind) =
+            crate::tasks::steer(prompt, stopped.is_some_and(|t| now.saturating_sub(t) < crate::tasks::STEER_MS), s.work.acted)
+        {
+            let steered = s.work.add_steer(kind);
+            let (agent, project) = (s.agent, s.project.clone());
+            self.stats.add_steer(id, agent, &project, kind, steered);
         }
+        let s = self.sessions.get_mut(id).expect("inserted above");
         s.stopped_at = None;
         s.awaiting = false;
         s.turn_ms = 0;
@@ -544,6 +555,12 @@ impl Inner {
         s.last_end = Some(now);
         // A piece of work counts once, at the first turn where it has done something real.
         s.task = s.work.finish_turn(s.turn_ms);
+        let steered = s.work.newly_steered();
+        if steered {
+            let (agent, project) = (s.agent, s.project.clone());
+            self.stats.add_steered(id, agent, &project);
+        }
+        let s = self.sessions.get_mut(id).expect("inserted above");
         // A turn that says nothing about it leaves an earlier question standing: you haven't replied.
         if let Some(question) = s.wrapped.take() {
             s.question = question;
@@ -1722,6 +1739,32 @@ mod tests {
         // Your own reply is yours again.
         c.says("now do the billing page", T0 + 6 * MINUTE);
         assert!(!c.s().unprompted);
+    }
+
+    #[test]
+    fn corrections_are_counted_with_their_source() {
+        let day = |c: &Chat| c.0.stats.summaries(&c.0.prices, None).0.into_iter().next().unwrap();
+        let mut c = Chat::new();
+        c.says("add a csv export to the invoices page", T0);
+        c.tool("Edit", json!({ "file_path": "a.ts" }), T0 + MINUTE);
+        c.stops(T0 + 2 * MINUTE);
+        assert_eq!(day(&c).steered, 0);
+        c.says("the totals are still wrong", T0 + 3 * MINUTE);
+        c.tool("Edit", json!({ "file_path": "a.ts" }), T0 + 4 * MINUTE);
+        c.stops(T0 + 5 * MINUTE);
+        c.says("also handle empty invoices", T0 + 6 * MINUTE);
+        c.stops(T0 + 7 * MINUTE);
+        c.says("thanks, looks good", T0 + 8 * MINUTE);
+        c.stops(T0 + 8 * MINUTE + 5_000);
+        let d = day(&c);
+        assert_eq!(
+            (d.tasks.values().sum::<u32>(), d.steered, d.steers_spec, d.steers_agent),
+            (1, 1, 1, 1),
+            "one task, steered once by each"
+        );
+        // A new piece of work starts clean.
+        c.says("now add a dark mode toggle to the settings page", T0 + 30 * MINUTE);
+        assert_eq!((c.0.sessions["s1"].work.spec, c.0.sessions["s1"].work.agent), (0, 0));
     }
 
     /// Claude Code's own words about a chat with one helper, as a real run sent them.

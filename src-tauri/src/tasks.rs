@@ -8,7 +8,7 @@ pub const NEW_AFTER_MS: u64 = 15 * 60_000;
 /// Work with no edits or commands still counts once it's run this long.
 pub const THINKING_COUNTS_MS: u64 = 2 * 60_000;
 /// Right after you stop a turn, your next message steers the same work.
-const STEER_MS: u64 = 5 * 60_000;
+pub const STEER_MS: u64 = 5 * 60_000;
 
 /// Openers that carry on the work in hand rather than ask for something new.
 const CARRY_ON: &[&str] = &[
@@ -50,6 +50,147 @@ pub fn starts_new(prompt: &str, now: u64, last_end: Option<u64>, stopped_at: Opt
     MOVE_ON.contains(&next.as_str()) || words > 8
 }
 
+/// Where a correction came from: the brief you gave (unclear, incomplete, changed your mind) or the agent's
+/// work on it (it broke something, or got it wrong). A guess from your words and from whether the agent had
+/// changed anything yet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Steer {
+    Spec,
+    Agent,
+}
+
+/// Openers that add to or change what you asked for: the brief was missing something.
+const SPEC_WORDS: &[&str] = &[
+    "also",
+    "and",
+    "plus",
+    "actually",
+    "instead",
+    "but",
+    "i meant",
+    "i mean",
+    "rather",
+    "make it",
+    "it should",
+    "should",
+    "change it",
+    "let's not",
+    "lets not",
+    "dont",
+    "don't",
+    "do not",
+];
+/// Words that say the work itself went wrong.
+const AGENT_WORDS: &[&str] = &[
+    "try again",
+    "retry",
+    "again",
+    "still",
+    "broke",
+    "broken",
+    "breaks",
+    "wrong",
+    "error",
+    "errors",
+    "fail",
+    "fails",
+    "failing",
+    "failed",
+    "bug",
+    "revert",
+    "undo",
+    "doesn't work",
+    "doesnt work",
+    "didn't work",
+    "didnt work",
+    "not working",
+    "crash",
+    "crashes",
+    "you missed",
+    "you forgot",
+    "that's not",
+    "thats not",
+    "regression",
+];
+/// Openers that only say "wrong way" without saying why: the source depends on whether the agent had acted.
+const REDIRECT_WORDS: &[&str] = &["no", "nope", "wait", "stop", "hold on", "hmm"];
+/// Plain go-aheads and thanks: not a correction at all.
+const ONWARD: &[&str] = &[
+    "yes",
+    "yeah",
+    "yep",
+    "yup",
+    "ok",
+    "okay",
+    "sure",
+    "go",
+    "go ahead",
+    "do it",
+    "continue",
+    "proceed",
+    "keep going",
+    "carry on",
+    "sounds good",
+    "looks good",
+    "lgtm",
+    "perfect",
+    "great",
+    "nice",
+    "thanks",
+    "thank you",
+    "fine",
+    "agreed",
+    "correct",
+    "right",
+    "exactly",
+    "approved",
+    "ship it",
+];
+
+/// Whether `text` holds `phrase` as whole words.
+fn has_words(text: &str, phrase: &str) -> bool {
+    text.match_indices(phrase).any(|(i, _)| {
+        let before = text[..i].chars().next_back();
+        let after = text[i + phrase.len()..].chars().next();
+        before.is_none_or(|c| !c.is_alphanumeric()) && after.is_none_or(|c| !c.is_alphanumeric() && c != '\'')
+    })
+}
+
+/// Whether `text` starts with `phrase` as whole words.
+fn opens_with(text: &str, phrase: &str) -> bool {
+    text.strip_prefix(phrase).is_some_and(|rest| rest.is_empty() || rest.starts_with(|c: char| !c.is_alphanumeric() && c != '\''))
+}
+
+/// Whether a message says the work in hand went wrong ("the tests still fail", "that broke login"): right after the
+/// agent changed things, that's the same piece of work coming back, not a new one.
+pub fn says_it_broke(prompt: &str) -> bool {
+    let text = prompt.trim().to_lowercase().replace('\u{2019}', "'");
+    AGENT_WORDS.iter().any(|w| has_words(&text, w))
+}
+
+/// A message that carries on the work in hand (`starts_new` said no): is it a correction, and from where?
+/// `stopped`: you'd just stopped the agent. `acted`: it had already changed files or run commands for this work.
+pub fn steer(prompt: &str, stopped: bool, acted: bool) -> Option<Steer> {
+    let text = prompt.trim().to_lowercase().replace('\u{2019}', "'");
+    let text = text.trim_start_matches(|c: char| !c.is_alphanumeric());
+    // Something broke, or it's wrong: only the agent's work can be, so only once it has done some.
+    if acted && AGENT_WORDS.iter().any(|w| has_words(text, w)) {
+        return Some(Steer::Agent);
+    }
+    if SPEC_WORDS.iter().any(|w| opens_with(text, w)) {
+        return Some(Steer::Spec);
+    }
+    if stopped || REDIRECT_WORDS.iter().any(|w| opens_with(text, w)) {
+        // Turned around before it changed anything: it was heading off on the brief as given.
+        return Some(if acted { Steer::Agent } else { Steer::Spec });
+    }
+    if ONWARD.iter().any(|w| opens_with(text, w)) {
+        return None;
+    }
+    // Anything else said mid-work adds to it: more brief.
+    (text.split_whitespace().count() > 3).then_some(Steer::Spec)
+}
+
 /// Whether a tool changes things (edits, writes, runs commands) rather than only looks (reads, searches, fetches).
 /// Names differ by agent: Claude Code's Edit and Bash, Codex's apply_patch and shell, Cursor's edit_file and
 /// run_terminal_cmd.
@@ -76,9 +217,32 @@ pub struct Work {
     pub acted: bool,
     /// Already counted as a task (it counts once, the first time it qualifies).
     pub counted: bool,
+    /// Corrections on it so far, by source.
+    pub spec: u32,
+    pub agent: u32,
+    /// Its corrections now count in the history as a steered task (once, when it is both counted and steered).
+    pub steered: bool,
 }
 
 impl Work {
+    /// A correction arrived. True when the work has just become a steered task in the history.
+    pub fn add_steer(&mut self, kind: Steer) -> bool {
+        match kind {
+            Steer::Spec => self.spec += 1,
+            Steer::Agent => self.agent += 1,
+        }
+        self.newly_steered()
+    }
+
+    /// Counted and corrected, and not yet in the history as a steered task.
+    pub fn newly_steered(&mut self) -> bool {
+        if self.steered || !self.counted || self.spec + self.agent == 0 {
+            return false;
+        }
+        self.steered = true;
+        true
+    }
+
     /// A turn ended: should the work count as a task now? True at most once per piece of work.
     pub fn finish_turn(&mut self, turn_ms: u64) -> bool {
         self.ms += turn_ms;
@@ -154,6 +318,43 @@ mod tests {
         for t in ["Read", "Grep", "Glob", "WebSearch", "WebFetch", "TodoWrite", "list_dir", "mcp__github__get_issue", "search_files"] {
             assert!(!changes_things(t), "{t}");
         }
+    }
+
+    #[test]
+    fn corrections_are_put_down_to_the_brief_or_the_work() {
+        use Steer::*;
+        // Adding to or changing the ask: the brief.
+        assert_eq!(steer("also handle empty invoices", false, true), Some(Spec));
+        assert_eq!(steer("actually, it should export xlsx too", false, false), Some(Spec));
+        assert_eq!(steer("I meant the billing page, not settings", false, true), Some(Spec));
+        // Something it did is broken: the work.
+        assert_eq!(steer("the tests still fail", false, true), Some(Agent));
+        assert_eq!(steer("try again", false, true), Some(Agent));
+        assert_eq!(steer("that broke the login page", false, true), Some(Agent));
+        // Nothing done yet, so nothing can be broken: "wrong" is about where it was heading, from your brief.
+        assert_eq!(steer("no, that's wrong, look in the api folder", false, false), Some(Spec));
+        // Stopped with no reason given: before any edits it's the brief, after it the work.
+        assert_eq!(steer("use the date helper", true, false), Some(Spec));
+        assert_eq!(steer("use the date helper", true, true), Some(Agent));
+        assert_eq!(steer("no, use the date helper", false, true), Some(Agent));
+        // Going ahead isn't a correction.
+        assert_eq!(steer("yes do it", false, true), None);
+        assert_eq!(steer("Looks good, thanks!", false, true), None);
+        assert_eq!(steer("ok", false, false), None);
+        // Whole words only: "again" isn't in "against", "and" isn't in "android".
+        assert_eq!(steer("android build please", false, true), None);
+    }
+
+    #[test]
+    fn a_task_is_steered_once() {
+        let mut w = Work::default();
+        assert!(!w.add_steer(Steer::Spec), "not a task yet");
+        w.acted = true;
+        assert!(w.finish_turn(60_000));
+        assert!(w.newly_steered(), "steered, and now a task");
+        assert!(!w.add_steer(Steer::Agent), "already counted as steered");
+        assert!(!w.add_steer(Steer::Agent));
+        assert_eq!((w.spec, w.agent), (1, 2));
     }
 
     #[test]
