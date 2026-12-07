@@ -256,12 +256,23 @@ tap() { # tap <name> [rightmost | a role]: one click on what's named so in Moonl
   num "${TX:-}" && "$M" click "$TX" "$TY"
   TX=""
 }
+# The hub's Agents page, as a person gets there: on a hub just opened, a note or a celebration may take the first click
+# (Escape closes it), so it's clicked until the page is there: its agent's own tabs show.
+agents_page() {
+  shot hub-fresh
+  for _ in 1 2 3; do
+    tap Agents; sleep 1.5
+    "$M" named Connection | grep -q AXRadioButton && return 0
+    keys 'key code 53'; sleep 1
+  done
+  return 1
+}
 finder
 keys 'key code 4 using {control down, option down}'
 within "[ \"\$(\"$M\" hub)\" = open ]" 8
 sleep 1.5
 tap "Skip for now"; sleep 1.5
-tap Agents; sleep 1.5
+check "the hub opens on its Agents page with a click" "agents_page"
 tap Settings rightmost; sleep 1.5
 shot agent-settings
 tap "Approve from Moonlet" AXCheckBox; sleep 1
@@ -447,7 +458,7 @@ finder
 keys 'key code 4 using {control down, option down}'
 within "[ \"\$(\"$M\" hub)\" = open ]" 8
 sleep 1.5
-tap Agents; sleep 1.5
+check "the hub opens on its Agents page with a click" "agents_page"
 tap Codex; sleep 2.5
 shot codex-restart
 "$M" text "$LAST" | tr '\n' ' ' > /tmp/u/page
@@ -490,7 +501,7 @@ sleep 4
 check "an agent that never asks (full access) never shows a card" "[ \$(says '5a5a5a5a codex needs-you') -eq 0 ]"
 # And one left waiting for you: its card comes out.
 spx PermissionRequest "$(asked 'deploy to production')"
-within "[ \$(says '5a5a5a5a codex needs-you') -ge 1 ]" 12
+within "[ \$(says '5a5a5a5a codex needs-you') -ge 1 ] && [ \$(says 'cards [^;]*5a5a5a5a:approval') -ge 1 ]" 12
 check "a request left waiting for you still shows its card" "[ \$(says '5a5a5a5a codex needs-you') -ge 1 ] && [ \$(says 'cards [^;]*5a5a5a5a:approval') -ge 1 ]"
 spx Stop ',"last_assistant_message":"Done."'
 sleep 1
