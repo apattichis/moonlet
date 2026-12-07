@@ -1459,7 +1459,8 @@ pub fn build(logs: &Logs, summaries: &[DaySummary], prices: &Prices, to: &str) -
         .map(|(text, count)| GoTo { text, count })
         .collect();
     go_tos.sort_by(|a, b| b.count.cmp(&a.count).then(a.text.cmp(&b.text)));
-    go_tos.truncate(8);
+    // Room for the card to skip replies like "yes" (story.ts) and still have eight of your own.
+    go_tos.truncate(40);
     projects.truncate(10);
     let mut models: Vec<YearModel> = models.into_iter().map(|((model, agent), (tokens, output, cost))| YearModel { model, agent: agent.into(), tokens, output, cost }).collect();
     models.sort_by(|a, b| b.output.cmp(&a.output).then(b.tokens.cmp(&a.tokens)));

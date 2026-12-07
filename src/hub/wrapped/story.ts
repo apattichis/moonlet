@@ -54,6 +54,8 @@ export interface Facts {
   persona: Persona;
   typed: Words;
   goTos: { text: string; count: number }[];
+  /** The question you asked your agents most, like "whats left". */
+  question: { text: string; count: number } | null;
   sky: { date: string; day: number; hours: number }[];
   moonletSince: string | null;
   maxParallel: number;
@@ -139,10 +141,28 @@ const ABOUT: Record<PersonaId, string> = {
  *  The Builder), and the ones close behind are the types you're also a bit of. */
 /** Replies anyone sends, like "yes", "go ahead" or "please continue": they say nothing about the work. */
 const FILLER = new Set(
-  "yes yeah yep yup y ok okay k sure go ahead on do it that this the and so now continue proceed next done update fix please thanks thank you thx ty good great nice cool perfect fine right correct exactly keep going again try more looks look lgtm wtf why what hmm ah oh no nope stop wait".split(" "),
+  "all yes yeah yep yup y ok okay k sure go ahead on do it that this the and so now continue proceed next done update fix please thanks thank you thx ty good great nice cool perfect fine right correct exactly keep going again try more looks look lgtm wtf why what hmm ah oh no nope stop wait".split(" "),
 );
 /** A prompt with at least one word of its own. */
 export const says = (text: string) => text.toLowerCase().split(/[^a-z0-9']+/).filter(Boolean).some((w) => !FILLER.has(w));
+
+/** Words a prompt opens with that change nothing about it: "yes, commit and push" is "commit and push". */
+const LEAD = new Set("yes yeah yep yup ok okay k sure so and now also then alright great cool perfect nice good please".split(" "));
+const QUESTION = new Set("what whats how hows why when where is are can could did does will should any".split(" "));
+
+/** Your go-tos with "yes, ..." and "ok ..." folded into the prompt they lead and the filler gone, most sent first. */
+export function goTosOf(raw: { text: string; count: number }[]) {
+  const by = new Map<string, number>();
+  for (const g of raw) {
+    const words = g.text.toLowerCase().split(/[^a-z0-9']+/).filter(Boolean);
+    while (words.length > 1 && LEAD.has(words[0])) words.shift();
+    const text = words.join(" ");
+    if (says(text)) by.set(text, (by.get(text) ?? 0) + g.count);
+  }
+  return [...by].map(([text, count]) => ({ text, count })).sort((a, b) => b.count - a.count || a.text.localeCompare(b.text));
+}
+/** A go-to that asks something, like "whats left" or "hows it going". */
+export const isQuestion = (text: string) => QUESTION.has(text.split(" ")[0]);
 
 export function persona(f: Omit<Facts, "persona">, hideNames: boolean): Persona {
   const total = sum(f.byHour) || 1;
@@ -233,7 +253,8 @@ export function facts(y: Year, hideNames = false): Facts {
     novels: (output * WORDS) / NOVEL_WORDS,
     value: sum(days.map((d) => sum(Object.values(d.cost) as number[]))),
     typed: y.words,
-    goTos: (y.goTos ?? []).filter((g) => says(g.text)),
+    goTos: goTosOf(y.goTos ?? []).slice(0, 8),
+    question: goTosOf(y.goTos ?? []).find((g) => isQuestion(g.text)) ?? null,
     sky: days.map((d) => ({ date: d.date, day: dayOfYear(d.date), hours: dayMs(d) / H })),
     moonletSince: y.moonletSince,
     maxParallel: Math.max(0, ...days.map((d) => d.maxParallel)),

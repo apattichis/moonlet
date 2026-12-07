@@ -450,6 +450,7 @@ export function card(f: Facts, look: Look) {
     `<div class="wc-fact"><span>My type</span><b>${esc(f.persona.name)}</b></div>`,
     f.longest >= 0.5 ? `<div class="wc-fact"><span>My longest agent run</span><b>${esc(hoursText(f.longest))}</b></div>` : "",
     go ? `<div class="wc-fact"><span>My most-sent prompt</span><b>&ldquo;${esc(go.text)}&rdquo; &times;${go.count.toLocaleString("en-US")}</b></div>` : "",
+    f.question ? `<div class="wc-fact"><span>My most-asked question</span><b>&ldquo;${esc(f.question.text)}?&rdquo; &times;${f.question.count.toLocaleString("en-US")}</b></div>` : "",
   ].join("");
   const step = (k: number) => `wr-a" style="--d:${f2(0.15 + k * 0.12)}s`;
   return `<div class="card f-${look.fmt} wr wr-card${post ? " wc-post" : ""}">${post ? "" : stars(30, 30)}
