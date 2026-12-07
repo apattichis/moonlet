@@ -278,8 +278,26 @@ async fn drag_window(window: WebviewWindow) {
                 thread::sleep(Duration::from_millis(8));
             }
         }
+        // Not macOS's own window drag: asked for from here it starts late, after the press it belongs to, and then
+        // returns at once. The page took that for the drop and glided the orb while macOS still moved it, and when the
+        // button was already up macOS kept the orb on the pointer until the next click.
         #[cfg(target_os = "macos")]
-        let _ = window.start_dragging();
+        {
+            let (Some((x0, y0)), Ok(start), Ok(scale)) = (mac_frame::cursor(), window.outer_position(), window.scale_factor()) else {
+                return;
+            };
+            let mut last = (start.x, start.y);
+            while mac_frame::left_button_down() {
+                if let Some((x, y)) = mac_frame::cursor() {
+                    let to = (start.x + ((x - x0) * scale).round() as i32, start.y + ((y - y0) * scale).round() as i32);
+                    if to != last {
+                        let _ = window.set_position(PhysicalPosition::new(to.0, to.1));
+                        last = to;
+                    }
+                }
+                thread::sleep(Duration::from_millis(8));
+            }
+        }
     })
     .await;
 }
@@ -362,11 +380,18 @@ mod mac_frame {
         fn CGEventCreate(source: *const std::ffi::c_void) -> *mut std::ffi::c_void;
         fn CGEventGetLocation(event: *mut std::ffi::c_void) -> CGPoint;
         fn CFRelease(cf: *const std::ffi::c_void);
+        fn CGEventSourceButtonState(state: i32, button: u32) -> bool;
+    }
+
+    /// The left button is down now, as the whole session sees it. Safe from any thread.
+    pub fn left_button_down() -> bool {
+        // SAFETY: a plain query. 0 is the combined session state, 0 the left button.
+        unsafe { CGEventSourceButtonState(0, 0) }
     }
 
     /// The cursor in points from the main screen's top-left corner, the same frame of reference the window's position
     /// uses. Safe from any thread.
-    fn cursor() -> Option<(f64, f64)> {
+    pub fn cursor() -> Option<(f64, f64)> {
         // SAFETY: an event made only to read the cursor's place, released before returning.
         unsafe {
             let event = CGEventCreate(std::ptr::null());
@@ -1053,6 +1078,9 @@ fn pressed(app: &AppHandle, action: &str, shortcut: Option<&tauri_plugin_global_
     if let Some(from) = host::front() {
         *app.state::<CameFrom>().0.lock().unwrap() = Some(from);
     }
+    // Hidden (Command H while it was in front), it couldn't show anything: back first.
+    #[cfg(target_os = "macos")]
+    let _ = app.show();
     if action == "hub" {
         chatlog::write("shortcut: the hub");
         if app.get_webview_window("hub").is_some_and(|hub| in_front(&hub)) {
@@ -1097,12 +1125,8 @@ fn close_hub(app: AppHandle) {
 /// You closed the panel with a key: back to the window you came from.
 #[tauri::command]
 fn go_back(app: AppHandle) {
-    #[cfg(target_os = "macos")]
-    {
-        // Hidden and shown again, without being brought forward: the app before it comes back.
-        let _ = app.hide();
-        let _ = app.show();
-    }
+    // On a Mac that's the app that was in front when the shortcut was pressed. Not hiding Moonlet and showing it again:
+    // the hiding finishes later than the showing, and the orb was left hidden.
     if let Some(from) = app.state::<CameFrom>().0.lock().unwrap().take() {
         host::give_back(from);
     }

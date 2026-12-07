@@ -27,6 +27,7 @@
         "maximizable": false,
         "minimizable": false,
         "focus": false,
+        "acceptFirstMouse": true,
         "visible": false
       }
     ],

@@ -33,6 +33,10 @@ tauri-plugin-updater = "2"
 # computer reads the same version without a system library.
 rusqlite = { version = "0.43", features = ["bundled"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# Already in the build through Tauri: handing the keys back to the app you were in, as it was left.
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "libc", "NSRunningApplication"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 # The same ones Tauri brings: which parts of the orb's window catch clicks, and the desktop's windows, keys and idle time.
 gtk = "0.18"

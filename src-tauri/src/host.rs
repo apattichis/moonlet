@@ -229,10 +229,19 @@ pub fn find_again(host: &Host) -> Option<Host> {
     }
     #[cfg(unix)]
     {
+        let all = unix::running()?;
         // tmux keeps its sessions itself, in no terminal at all: where one is shown is asked when you click.
-        let client = host.tab.as_ref().and_then(tabs::tmux_client)?;
-        let found = unix::place(client.pid, &unix::running()?)?;
-        Some(Host { chat: host.chat.clone(), agent: host.agent, tab: host.tab.clone(), ..found })
+        if let Some(client) = host.tab.as_ref().and_then(tabs::tmux_client) {
+            let found = unix::place(client.pid, &all)?;
+            return Some(Host { chat: host.chat.clone(), agent: host.agent, tab: host.tab.clone(), ..found });
+        }
+        // Otherwise from the agent, while it's the same program still running: the app it runs in.
+        let (pid, started) = host.agent?;
+        if unix::started(pid).ok()?? != started {
+            return None;
+        }
+        let found = unix::place(pid, &all)?;
+        Some(Host { chat: host.chat.clone(), agent: host.agent, tab: found.tab.clone().or_else(|| host.tab.clone()), ..found })
     }
 }
 
@@ -413,10 +422,14 @@ pub fn focus(host: &Host, project: &str) -> bool {
     }
     #[cfg(target_os = "macos")]
     {
-        // Its tab meanwhile, as on Windows: macOS may be asking you about it.
+        // Only an app that's still there: asking a quit Terminal about its tabs would start it again.
+        if host.pid == 0 || mac::app(host.pid).is_none() {
+            return false;
+        }
+        // Its tab meanwhile, as on Windows: macOS may be asking you about it (Automation, once per terminal).
         let (chat, at) = (host.clone(), project.to_owned());
         std::thread::spawn(move || turn(&chat, &at));
-        host.pid != 0 && mac::activate(host.pid)
+        mac::activate(host.pid)
     }
     #[cfg(target_os = "linux")]
     {
@@ -459,7 +472,7 @@ fn app_window(shown: &[(u64, u32)], table: &Table, programs: &[&str]) -> Option<
     shown.iter().find(|(_, pid)| table.get(pid).is_some_and(|(_, exe)| programs.contains(&exe.as_str()))).map(|(h, _)| *h)
 }
 
-/// The window in front, unless it's one of Moonlet's own. Windows and Linux; elsewhere nothing.
+/// The window in front, unless it's one of Moonlet's own; on a Mac, the app in front (its pid).
 pub fn front() -> Option<u64> {
     #[cfg(windows)]
     {
@@ -469,7 +482,11 @@ pub fn front() -> Option<u64> {
     {
         crate::linux::front()
     }
-    #[cfg(not(any(windows, target_os = "linux")))]
+    #[cfg(target_os = "macos")]
+    {
+        mac::front().map(u64::from)
+    }
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     None
 }
 
@@ -484,13 +501,25 @@ pub fn is_front(window: u64) -> bool {
     false
 }
 
-/// Bring a window `front` gave forward again.
+/// Bring a window `front` gave forward again (on a Mac, its app).
 #[cfg_attr(not(windows), allow(unused_variables))]
 pub fn give_back(window: u64) {
     #[cfg(windows)]
     win::bring_forward(window);
     #[cfg(target_os = "linux")]
     crate::linux::bring_forward(window);
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(pid) = u32::try_from(window) {
+            mac::hand_back(pid);
+        }
+    }
+}
+
+/// The pid in what `lsappinfo info -only pid` prints: `"pid"=1234`.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn lsappinfo_pid(out: &str) -> Option<u32> {
+    out.trim().strip_prefix("\"pid\"=")?.trim().parse().ok().filter(|p| *p > 0)
 }
 
 /// Another process's console, for `tabs`.
@@ -957,19 +986,54 @@ mod unix {
     }
 }
 
+/// The app bundle a Mac program belongs to: "/Applications/Ghostty.app" for ".../Ghostty.app/Contents/MacOS/ghostty".
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn bundle_of(program: &str) -> Option<&str> {
+    program.find(".app/Contents/MacOS/").map(|end| &program[..end + 4]).filter(|b| b.starts_with('/'))
+}
+
 #[cfg(target_os = "macos")]
 mod mac {
     use std::process::Command;
 
-    /// Needs macOS's one-time Automation permission for System Events; until it's granted this fails and the
-    /// click opens the folder instead.
-    pub fn activate(pid: u32) -> bool {
-        let script = format!("tell application \"System Events\" to set frontmost of (first process whose unix id is {pid}) to true");
-        let ok = Command::new("osascript").args(["-e", &script]).output().is_ok_and(|o| o.status.success());
-        if !ok {
-            log::warn!("couldn't bring the session's app forward; macOS may be waiting for Automation permission for System Events");
+    /// The app in front, unless it's Moonlet. Asked of Launch Services, which needs no permission.
+    pub fn front() -> Option<u32> {
+        let asn = Command::new("lsappinfo").arg("front").output().ok()?;
+        let asn = String::from_utf8_lossy(&asn.stdout).trim().to_owned();
+        if asn.is_empty() {
+            return None;
         }
-        ok
+        let out = Command::new("lsappinfo").args(["info", "-only", "pid", &asn]).output().ok()?;
+        super::lsappinfo_pid(&String::from_utf8_lossy(&out.stdout)).filter(|pid| *pid != std::process::id())
+    }
+
+    /// Bring an app forward just as it was left. Not `open -a`: that makes an app with no window open one (Finder,
+    /// after a click on the desktop). Asked while Moonlet is in front, which macOS lets hand over; no permission.
+    pub fn hand_back(pid: u32) -> bool {
+        use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
+        let Ok(pid) = i32::try_from(pid) else { return false };
+        NSRunningApplication::runningApplicationWithProcessIdentifier(pid).is_some_and(|app| app.activateWithOptions(NSApplicationActivationOptions::empty()))
+    }
+
+    /// The app a running process is, by its bundle; None once it has quit.
+    pub fn app(pid: u32) -> Option<String> {
+        let out = Command::new("ps").args(["-o", "comm=", "-p", &pid.to_string()]).output().ok()?;
+        super::bundle_of(String::from_utf8_lossy(&out.stdout).trim()).map(str::to_owned)
+    }
+
+    /// Bring a running app forward the way the Dock does (Launch Services), which needs no permission: it works from
+    /// the first click. System Events, which needs one (Automation, asked once), only if that fails. False when the app
+    /// has quit; true while it runs, so a click never opens the folder over a chat that's still there.
+    pub fn activate(pid: u32) -> bool {
+        let Some(bundle) = app(pid) else { return false };
+        if Command::new("open").args(["-a", &bundle]).status().is_ok_and(|s| s.success()) {
+            return true;
+        }
+        let script = format!("tell application \"System Events\" to set frontmost of (first process whose unix id is {pid}) to true");
+        if !Command::new("osascript").args(["-e", &script]).output().is_ok_and(|o| o.status.success()) {
+            log::warn!("couldn't bring {bundle} forward");
+        }
+        true
     }
 }
 
@@ -1085,6 +1149,15 @@ mod tests {
   540   530 ??       /Applications/Moonlet.app/Contents/MacOS/moonlet";
         let host = app_from_ps(vscode, 540).unwrap();
         assert_eq!((host.pid, host.exe.as_str()), (500, "visual studio code"));
+        // What a click brings forward: the app's bundle, as the Dock opens it.
+        assert_eq!(bundle_of("/Applications/Visual Studio Code.app/Contents/MacOS/Electron"), Some("/Applications/Visual Studio Code.app"));
+        assert_eq!(bundle_of("/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal"), Some("/System/Applications/Utilities/Terminal.app"));
+        assert_eq!(bundle_of("node"), None);
+        assert_eq!(bundle_of("-zsh"), None);
+        // The app in front, as Launch Services says it, to go back to after the panel.
+        assert_eq!(lsappinfo_pid("\"pid\"=1234\n"), Some(1234));
+        assert_eq!(lsappinfo_pid("\"pid\"=[ NULL ]"), None);
+        assert_eq!(lsappinfo_pid(""), None);
         // Nothing app-like above it (ssh, or tmux, which keeps its sessions itself): no host.
         assert_eq!(app_from_ps("    1     0 ??       /sbin/launchd
    60     1 ??       /usr/sbin/sshd
