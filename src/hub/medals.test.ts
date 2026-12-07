@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Live } from "../live";
 import type { Prefs } from "../prefs";
 import { insights } from "./insights";
-import { builderStyle, closest, medals, rank, type MedalId } from "./medals";
+import { builderStyle, closest, firstTryOn, medals, rank, trackedTasks, type MedalId } from "./medals";
 import { dateKey, daysAgo, Days, type DaySummary } from "./model";
 
 const MIN = 60_000;
@@ -166,6 +166,16 @@ describe("handoff medals", () => {
     const m = find(days, "firsttry");
     expect(m.level).toBe(1);
     expect(m.toNext).toBe("24 of 100 first-try tasks");
+  });
+
+  it("counts only the tasks done while fixes were counted, on the day you updated", () => {
+    // Ten tasks, four of them after the update, one of those fixed: three of four on the first try, not nine of ten.
+    const day = history(range(0, 0), () => ({ tasks: { claude: 10 }, tracked: 4, steered: 1, steersSpec: 1, rework: true }));
+    const d = day.all[day.all.length - 1];
+    expect([trackedTasks(d), firstTryOn(d)]).toEqual([4, 3]);
+    // A day only an earlier Moonlet counted goes by all its tasks.
+    const before = history(range(0, 0), () => ({ tasks: { claude: 10 }, steered: 1, rework: true }));
+    expect(firstTryOn(before.all[before.all.length - 1])).toBe(9);
   });
 
   it("earns Clear ask for few fixes from an unclear ask, with enough tasks", () => {

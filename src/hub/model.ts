@@ -50,6 +50,9 @@ export interface DaySummary {
   steered?: number;
   /** Corrections were counted this day, so its other tasks shipped on the first try. */
   rework?: boolean;
+  /** Its tasks counted while corrections were: on the day you updated, not those from before. 0 or missing on a day
+   *  only an earlier Moonlet counted, which goes by all its tasks. */
+  tracked?: number;
 }
 
 export interface History {

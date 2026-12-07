@@ -312,7 +312,7 @@ export function medals(days: Days, prefs: Prefs, streak: StreakInfo = days.strea
 }
 
 /** Tasks that shipped with no correction, on days Moonlet counted corrections (older days can't say). */
-export const firstTryOn = (d: Day) => (d.s?.rework ? Math.max(0, d.tasks - (d.s.steered ?? 0)) : 0);
+export const firstTryOn = (d: Day) => Math.max(0, trackedTasks(d) - (d.s?.rework ? (d.s.steered ?? 0) : 0));
 
 /** First try: tasks that needed no correction, all time. Counted per task, so splitting work up never helps. */
 function firstTry(days: Days): Medal {
@@ -335,7 +335,7 @@ function firstTry(days: Days): Medal {
 }
 
 /** A day's tasks and its fixes from an unclear ask, on days Moonlet counted them (older days can't say). */
-const trackedTasks = (d: Day) => (d.s?.rework ? d.tasks : 0);
+export const trackedTasks = (d: Day) => (d.s?.rework ? d.s.tracked || d.tasks : 0);
 const unclearAsks = (d: Day) => (d.s?.rework ? (d.s.steersSpec ?? 0) : 0);
 
 /** Fixes from an unclear ask per task, over a stretch of days, and how many tasks that covers. */

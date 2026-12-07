@@ -9,7 +9,7 @@ import { setPref, type Prefs } from "../../prefs";
 import { daysLeft, phase, toNextTrail, TRAILS, trailsFor, wearing, type TrailId } from "../../streak";
 import { bonusStars, share, thisWeek, toGo, type Challenge } from "../challenge";
 import { medalSvg, constellation, metalOf } from "../medalArt";
-import { builderStyle, closest, FAMILIES, firstTryOn, rank, RANKS, TIER_NAMES, type Medal, type MedalId } from "../medals";
+import { builderStyle, closest, FAMILIES, firstTryOn, rank, RANKS, TIER_NAMES, trackedTasks, type Medal, type MedalId } from "../medals";
 import { COMPARE, comparison, FREEZE_EVERY, MAX_FREEZES, monthPace, planValue, type Days, type StreakInfo } from "../model";
 import { Heading, Jump, jumpTo } from "../sections";
 import type { Hub } from "../useHub";
@@ -137,7 +137,7 @@ const PARTS = [
 export function fixesLately(days: Days) {
   const month = days.last(30).filter((d) => d.s?.rework);
   return {
-    tasks: month.reduce((a, d) => a + d.tasks, 0),
+    tasks: month.reduce((a, d) => a + trackedTasks(d), 0),
     first: month.reduce((a, d) => a + firstTryOn(d), 0),
     unclear: month.reduce((a, d) => a + (d.s?.steersSpec ?? 0), 0),
     mistakes: month.reduce((a, d) => a + (d.s?.steersAgent ?? 0), 0),

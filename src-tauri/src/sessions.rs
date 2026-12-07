@@ -329,9 +329,11 @@ impl Inner {
         } else if let Some(kind) =
             crate::tasks::steer(prompt, stopped.is_some_and(|t| now.saturating_sub(t) < crate::tasks::STEER_MS), s.work.acted)
         {
-            let steered = s.work.add_steer(kind);
-            let (agent, project) = (s.agent, s.project.clone());
-            self.stats.add_steer(id, agent, &project, kind, steered);
+            // On a task it counts now; otherwise it's held until the work becomes one.
+            if let Some(fixes) = s.work.add_steer(kind) {
+                let (agent, project) = (s.agent, s.project.clone());
+                self.stats.add_fixes(id, agent, &project, fixes);
+            }
         }
         let s = self.sessions.get_mut(id).expect("inserted above");
         s.stopped_at = None;
@@ -555,10 +557,10 @@ impl Inner {
         s.last_end = Some(now);
         // A piece of work counts once, at the first turn where it has done something real.
         s.task = s.work.finish_turn(s.turn_ms);
-        let steered = s.work.newly_steered();
-        if steered {
+        // Fixes held while it wasn't a task yet count now that it is.
+        if let Some(fixes) = s.task.then(|| s.work.counted_now()).flatten() {
             let (agent, project) = (s.agent, s.project.clone());
-            self.stats.add_steered(id, agent, &project);
+            self.stats.add_fixes(id, agent, &project, fixes);
         }
         let s = self.sessions.get_mut(id).expect("inserted above");
         // A turn that says nothing about it leaves an earlier question standing: you haven't replied.
@@ -1758,13 +1760,22 @@ mod tests {
         c.stops(T0 + 8 * MINUTE + 5_000);
         let d = day(&c);
         assert_eq!(
-            (d.tasks.values().sum::<u32>(), d.steered, d.steers_spec, d.steers_agent),
-            (1, 1, 1, 1),
-            "one task, steered once by each"
+            (d.tasks.values().sum::<u32>(), d.tracked, d.steered, d.steers_spec, d.steers_agent),
+            (1, 1, 1, 1, 1),
+            "one task, counted while fixes were, steered once by each"
         );
         // A new piece of work starts clean.
         c.says("now add a dark mode toggle to the settings page", T0 + 30 * MINUTE);
         assert_eq!((c.0.sessions["s1"].work.spec, c.0.sessions["s1"].work.agent), (0, 0));
+
+        // A question corrected on its way that never becomes a task (nothing changed, a short answer): no fix counts.
+        let mut q = Chat::new();
+        q.says("what does the export button do", T0);
+        q.stops(T0 + 20_000);
+        q.says("no, I meant the import button", T0 + 40_000);
+        q.stops(T0 + 60_000);
+        let d = day(&q);
+        assert_eq!((d.tasks.values().sum::<u32>(), d.steers_spec, d.steered), (0, 0, 0), "fixes count on tasks only");
     }
 
     /// Claude Code's own words about a chat with one helper, as a real run sent them.

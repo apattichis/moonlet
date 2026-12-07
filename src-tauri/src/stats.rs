@@ -29,7 +29,7 @@ pub struct DaySession {
     /// What the agent itself reported this session cost today (Claude Code).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub exact_cost: Option<f64>,
-    /// Corrections you made mid-task, by where they came from (tasks.rs `steer`): your brief, or the agent's work.
+    /// Corrections you made on its tasks, by where they came from (tasks.rs `steer`): your brief, or the agent's work.
     #[serde(skip_serializing_if = "is_zero")]
     pub steers_spec: u32,
     #[serde(skip_serializing_if = "is_zero")]
@@ -37,6 +37,9 @@ pub struct DaySession {
     /// Tasks that needed at least one correction. The rest shipped on the first try.
     #[serde(skip_serializing_if = "is_zero")]
     pub steered: u32,
+    /// Tasks counted while corrections were counted too (`tasks` also has those from before, on the day you updated).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub tracked: u32,
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -87,6 +90,9 @@ pub struct DaySummary {
     pub steered: u32,
     /// Corrections were counted this day: only then do its tasks without any count as first-try.
     pub rework: bool,
+    /// Its tasks counted while corrections were. 0 on a day only a Moonlet that didn't keep it counted, which then
+    /// goes by all its tasks.
+    pub tracked: u32,
 }
 
 #[derive(Serialize)]
@@ -241,22 +247,16 @@ impl Store {
         day.rework = true;
         let s = Self::session(day, id, agent, project);
         s.tasks += task as u32;
+        s.tracked += task as u32;
         s.longest_turn_ms = s.longest_turn_ms.max(turn_ms);
     }
 
-    /// A correction mid-task; `steered` when it made the task a steered one.
-    pub fn add_steer(&mut self, id: &str, agent: &str, project: &str, kind: crate::tasks::Steer, steered: bool) {
+    /// Fixes on a task (tasks.rs `Fixes`): by source, and whether it has just become a steered one.
+    pub fn add_fixes(&mut self, id: &str, agent: &str, project: &str, fixes: crate::tasks::Fixes) {
         let s = Self::session(self.today(), id, agent, project);
-        match kind {
-            crate::tasks::Steer::Spec => s.steers_spec += 1,
-            crate::tasks::Steer::Agent => s.steers_agent += 1,
-        }
-        s.steered += steered as u32;
-    }
-
-    /// A task counted that had already been corrected on its way.
-    pub fn add_steered(&mut self, id: &str, agent: &str, project: &str) {
-        Self::session(self.today(), id, agent, project).steered += 1;
+        s.steers_spec += fixes.spec;
+        s.steers_agent += fixes.agent;
+        s.steered += fixes.steered as u32;
     }
 
     pub fn add_tokens(&mut self, id: &str, agent: &str, project: &str, model: &str, tokens: &Tokens) {
@@ -318,6 +318,7 @@ impl Store {
                     *out.sessions.entry(agent.clone()).or_default() += 1;
                     out.steers_spec += s.steers_spec;
                     out.steers_agent += s.steers_agent;
+                    out.tracked += s.tracked;
                     out.steered += s.steered;
                     *out.output.entry(agent.clone()).or_default() += s.tokens.values().map(|t| t.output).sum::<u64>();
                     let mut estimate = 0.0;

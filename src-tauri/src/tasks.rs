@@ -254,27 +254,42 @@ pub struct Work {
     /// Corrections on it so far, by source.
     pub spec: u32,
     pub agent: u32,
-    /// Its corrections now count in the history as a steered task (once, when it is both counted and steered).
+    /// It counts in the history as a steered task (once, when it is both counted and corrected).
+    pub steered: bool,
+}
+
+/// Fixes to add to the history: corrections by source, and whether the task has just become a steered one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Fixes {
+    pub spec: u32,
+    pub agent: u32,
     pub steered: bool,
 }
 
 impl Work {
-    /// A correction arrived. True when the work has just become a steered task in the history.
-    pub fn add_steer(&mut self, kind: Steer) -> bool {
-        match kind {
-            Steer::Spec => self.spec += 1,
-            Steer::Agent => self.agent += 1,
+    /// A correction arrived. On a task, what to add to the history now; on work that isn't one yet, held until it is
+    /// (`counted_now`), so fixes only ever count on tasks.
+    pub fn add_steer(&mut self, kind: Steer) -> Option<Fixes> {
+        let one = match kind {
+            Steer::Spec => Fixes { spec: 1, ..Fixes::default() },
+            Steer::Agent => Fixes { agent: 1, ..Fixes::default() },
+        };
+        (self.spec, self.agent) = (self.spec + one.spec, self.agent + one.agent);
+        if !self.counted {
+            return None;
         }
-        self.newly_steered()
+        let steered = !self.steered;
+        self.steered = true;
+        Some(Fixes { steered, ..one })
     }
 
-    /// Counted and corrected, and not yet in the history as a steered task.
-    pub fn newly_steered(&mut self) -> bool {
-        if self.steered || !self.counted || self.spec + self.agent == 0 {
-            return false;
+    /// It has just counted as a task (`finish_turn` said so): the fixes it held, if any.
+    pub fn counted_now(&mut self) -> Option<Fixes> {
+        if self.steered || self.spec + self.agent == 0 {
+            return None;
         }
         self.steered = true;
-        true
+        Some(Fixes { spec: self.spec, agent: self.agent, steered: true })
     }
 
     /// A turn ended: should the work count as a task now? True at most once per piece of work.
@@ -394,15 +409,24 @@ mod tests {
     }
 
     #[test]
-    fn a_task_is_steered_once() {
+    fn fixes_count_only_on_a_task_and_a_task_is_steered_once() {
+        let fixes = |spec, agent, steered| Some(Fixes { spec, agent, steered });
         let mut w = Work::default();
-        assert!(!w.add_steer(Steer::Spec), "not a task yet");
+        assert_eq!(w.add_steer(Steer::Spec), None, "not a task yet: held");
         w.acted = true;
         assert!(w.finish_turn(60_000));
-        assert!(w.newly_steered(), "steered, and now a task");
-        assert!(!w.add_steer(Steer::Agent), "already counted as steered");
-        assert!(!w.add_steer(Steer::Agent));
-        assert_eq!((w.spec, w.agent), (1, 2));
+        assert_eq!(w.counted_now(), fixes(1, 0, true), "a task now, with the fix it held");
+        assert_eq!(w.add_steer(Steer::Agent), fixes(0, 1, false), "already a steered task");
+        assert_eq!(w.add_steer(Steer::Agent), fixes(0, 1, false));
+        // Work that never becomes a task (a question answered) never shows its fixes.
+        let mut talk = Work::default();
+        assert_eq!(talk.add_steer(Steer::Spec), None);
+        assert!(!talk.finish_turn(10_000));
+        // A task with no fixes held is first-try so far.
+        let mut clean = Work { acted: true, ..Work::default() };
+        assert!(clean.finish_turn(60_000));
+        assert_eq!(clean.counted_now(), None);
+        assert_eq!(clean.add_steer(Steer::Spec), fixes(1, 0, true), "its first fix makes it steered");
     }
 
     #[test]
