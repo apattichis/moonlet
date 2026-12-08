@@ -91,11 +91,16 @@ fn codex(id: &str, log: &Path) -> Vec<(PathBuf, u64)> {
     for day in [Some(today), today.pred_opt()].into_iter().flatten() {
         logs_in(&sessions.join(day.format("%Y/%m/%d").to_string()), 0, &mut files);
     }
+    // When each was last written, by its last line: on Windows a log Codex has open keeps the time of its opening.
+    let written = |(path, at): (PathBuf, u64)| {
+        let at = crate::helpers::codex_written(&path).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(at, |d| d.as_millis() as u64);
+        (path, at)
+    };
     let mut helpers: Vec<(String, String, (PathBuf, u64))> = files
         .into_iter()
         .filter_map(|file| match codex_chat(&file.0) {
-            CodexChat::Helper { id, parent } => Some((id, parent, file)),
-            CodexChat::Reviewer { parent } => Some((String::new(), parent, file)),
+            CodexChat::Helper { id, parent } => Some((id, parent, written(file))),
+            CodexChat::Reviewer { parent } => Some((String::new(), parent, written(file))),
             CodexChat::Own => None,
         })
         .collect();
@@ -212,6 +217,15 @@ mod tests {
         write(&day.join("rollout-h1.jsonl"), &[total("2026-12-02T10:00:30.000Z", 2600, 75, (100, 5))]);
         let got = late.read(Agent::Codex, "c1", &chat, false);
         assert_eq!(got.iter().map(|(_, t)| (t.input, t.output)).collect::<Vec<_>>(), vec![(100, 5)]);
+        // A reviewer Codex has kept open since two hours before Moonlet saw the chat (Moonlet restarted, say): on Windows
+        // its file still says when it was opened, yet what it does from then on counts.
+        let mut restarted = HelperLogs::new(ms("2026-12-02T12:00:00.000Z"));
+        let kept = day.join("rollout-r3.jsonl");
+        write(&kept, &[meta("r3", "c1", "guardian_review"), model("codex-auto-review"), total("2026-12-02T12:00:30.000Z", 4000, 60, (4000, 60))]);
+        let opened = std::time::UNIX_EPOCH + std::time::Duration::from_millis(ms("2026-12-02T10:00:00.000Z"));
+        std::fs::File::options().write(true).open(&kept).unwrap().set_modified(opened).unwrap();
+        let got = restarted.read(Agent::Codex, "c1", &chat, false);
+        assert!(got.iter().any(|(m, t)| m == "codex-auto-review" && (t.input, t.output) == (4000, 60)), "{got:?}");
         std::fs::remove_dir_all(d).unwrap();
     }
 }

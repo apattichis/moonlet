@@ -137,9 +137,8 @@ pub fn codex_at_work(sessions: &Path, now: SystemTime) -> HashMap<String, HashSe
     for day in [Some(today), today.pred_opt()].into_iter().flatten() {
         let Ok(files) = std::fs::read_dir(sessions.join(day.format("%Y/%m/%d").to_string())) else { continue };
         for file in files.flatten() {
-            let fresh = file.metadata().and_then(|m| m.modified()).is_ok_and(|at| now.duration_since(at).unwrap_or_default() < Duration::from_secs(600));
             let path = file.path();
-            if !fresh || path.extension().is_none_or(|e| e != "jsonl") {
+            if path.extension().is_none_or(|e| e != "jsonl") || !codex_written_within(&path, now, Duration::from_secs(600)) {
                 continue;
             }
             if let CodexChat::Helper { id, parent } = codex_chat(&path)
@@ -224,6 +223,50 @@ pub fn codex_review_taken(sessions: &Path, chat: &str, asked: SystemTime) -> boo
         }
     }
     false
+}
+
+/// When a Codex log was last written: the time on its last line. Its modified time can't say. On Windows a file keeps
+/// the modified time it had when it was opened until it's closed ("the last write time is not fully updated until all
+/// handles that are used for writing have been closed"), and Codex keeps a chat's log open for as long as the chat.
+/// Read again only once the log has grown.
+pub fn codex_written(path: &Path) -> Option<SystemTime> {
+    static SEEN: ByFile<(u64, Option<SystemTime>)> = Mutex::new(None);
+    let meta = std::fs::metadata(path).ok()?;
+    let len = meta.len();
+    if let Some(&(known, at)) = SEEN.lock().unwrap().get_or_insert_with(HashMap::new).get(path)
+        && known == len
+    {
+        return at;
+    }
+    let at = last_line_time(path, len).or_else(|| meta.modified().ok());
+    SEEN.lock().unwrap().get_or_insert_with(HashMap::new).insert(path.to_owned(), (len, at));
+    at
+}
+
+/// Whether a Codex log was written in the last `within` before `now`.
+pub fn codex_written_within(path: &Path, now: SystemTime, within: Duration) -> bool {
+    codex_written(path).is_some_and(|at| now.duration_since(at).unwrap_or_default() < within)
+}
+
+/// The time at the start of a log's last line. A line can be long (a step's encrypted reasoning), so it looks further
+/// back until a line starts in what it read.
+fn last_line_time(path: &Path, len: u64) -> Option<SystemTime> {
+    let mut f = std::fs::File::open(path).ok()?;
+    for back in [64 * 1024, 1024 * 1024, 16 * 1024 * 1024] {
+        let from = len.saturating_sub(back);
+        f.seek(SeekFrom::Start(from)).ok()?;
+        let mut bytes = Vec::new();
+        f.by_ref().take(len - from).read_to_end(&mut bytes).ok()?;
+        // What comes before the first line break is the end of a line that starts further back.
+        let whole = if from == 0 { &bytes[..] } else { bytes.iter().position(|&b| b == b'\n').map_or(&[][..], |i| &bytes[i + 1..]) };
+        if let Some(at) = whole.split(|&b| b == b'\n').rev().find_map(line_time) {
+            return Some(at);
+        }
+        if from == 0 {
+            break;
+        }
+    }
+    None
 }
 
 /// The time a Codex log line was written: `{"timestamp":"2026-12-08T01:28:33.123Z",…}`.
@@ -364,6 +407,34 @@ mod tests {
         // A review begun a moment before the hook arrived is this request's.
         assert!(codex_review_taken(&root, "c1", asked + Duration::from_secs(8)));
         assert!(!codex_review_taken(&root, "c1", asked + Duration::from_secs(10)), "a request after it");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_codex_log_was_written_when_its_last_line_says() {
+        // On Windows a log Codex keeps open keeps the modified time of its opening: an hour old here.
+        let (root, day) = codex_dir("written");
+        let now = SystemTime::now();
+        let log = day.join("rollout-2026-12-08T01-05-08-h1.jsonl");
+        append(&log, &at_line(now - Duration::from_secs(3600), "session_meta", &json!({ "id": "h1", "thread_source": "subagent", "parent_thread_id": "c1" })));
+        append(&log, &at_line(now - Duration::from_secs(20), "event_msg", &json!({ "type": "task_started" })));
+        let frozen = |path: &Path| std::fs::File::options().write(true).open(path).unwrap().set_modified(now - Duration::from_secs(3600)).unwrap();
+        frozen(&log);
+        assert!(codex_written_within(&log, now, Duration::from_secs(120)));
+        assert!(codex_at_work(&root, now).get("c1").is_some_and(|h| h.contains("h1")), "a helper at work for an hour is still counted");
+        // A last line longer than a first look (a step's encrypted reasoning), begun a second ago.
+        append(&log, &at_line(now - Duration::from_secs(1), "response_item", &json!({ "type": "reasoning", "encrypted_content": "x".repeat(300_000) })));
+        frozen(&log);
+        let at = codex_written(&log).unwrap();
+        assert!(now.duration_since(at).unwrap_or_default() < Duration::from_secs(2));
+        // Once it ends, it's no longer at work.
+        append(&log, &at_line(now, "event_msg", &json!({ "type": "task_complete" })));
+        assert!(codex_at_work(&root, now).is_empty());
+        // A log without times (an older Codex): its modified time is all there is.
+        let plain = day.join("rollout-2026-12-08T00-00-00-p1.jsonl");
+        append(&plain, "{\"type\":\"session_meta\",\"payload\":{}}\n");
+        frozen(&plain);
+        assert!(!codex_written_within(&plain, now, Duration::from_secs(120)));
         std::fs::remove_dir_all(&root).ok();
     }
 

@@ -104,8 +104,9 @@ impl Follow {
     }
 }
 
+/// By the time on the log's last line: on Windows a log Codex has open keeps the modified time of its opening.
 fn written_within(path: &Path, now: SystemTime, within: Duration) -> bool {
-    std::fs::metadata(path).and_then(|m| m.modified()).is_ok_and(|at| now.duration_since(at).unwrap_or_default() < within)
+    crate::helpers::codex_written_within(path, now, within)
 }
 
 /// Codex's logs written lately: today's and yesterday's.
@@ -116,8 +117,7 @@ fn fresh_logs(sessions: &Path, now: SystemTime) -> Vec<PathBuf> {
         let Ok(files) = std::fs::read_dir(sessions.join(day.format("%Y/%m/%d").to_string())) else { continue };
         for file in files.flatten() {
             let path = file.path();
-            let fresh = file.metadata().and_then(|m| m.modified()).is_ok_and(|at| now.duration_since(at).unwrap_or_default() < FRESH);
-            if fresh && path.extension().is_some_and(|e| e == "jsonl") {
+            if path.extension().is_some_and(|e| e == "jsonl") && written_within(&path, now, FRESH) {
                 out.push(path);
             }
         }
@@ -215,8 +215,14 @@ mod tests {
     use super::*;
     use std::io::Write;
 
+    /// A line as Codex writes it, stamped with when it was written.
     fn line(kind: &str, payload: Value) -> String {
-        json!({ "timestamp": "2026-12-07T12:00:00.000Z", "type": kind, "payload": payload }).to_string() + "\n"
+        line_at(SystemTime::now(), kind, payload)
+    }
+
+    fn line_at(at: SystemTime, kind: &str, payload: Value) -> String {
+        let time = chrono::DateTime::<chrono::Utc>::from(at).to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        json!({ "timestamp": time, "type": kind, "payload": payload }).to_string() + "\n"
     }
 
     #[test]
@@ -265,10 +271,11 @@ mod tests {
         assert_eq!(names(&follow.poll(&root, SystemTime::now(), &none)), ["PostToolUse"]);
         f.write_all(b"lete\",\"last_agent_message\":\"Fixed.\"}}\n").unwrap();
         assert_eq!(names(&follow.poll(&root, SystemTime::now(), &none)), ["Stop"]);
-        // A turn quiet for ten minutes (a long build) is still followed, and its end still told.
-        f.write_all(line("event_msg", json!({ "type": "user_message", "message": "now build it" })).as_bytes()).unwrap();
+        // A turn quiet for ten minutes (a long build) is still followed, and its end still told. Its file's modified
+        // time says nothing: on Windows it's the time Codex opened it, an hour ago here.
+        f.write_all(line_at(SystemTime::now() - Duration::from_secs(600), "event_msg", json!({ "type": "user_message", "message": "now build it" })).as_bytes()).unwrap();
+        f.set_modified(SystemTime::now() - Duration::from_secs(3600)).unwrap();
         assert_eq!(names(&follow.poll(&root, SystemTime::now(), &none)), ["UserPromptSubmit"]);
-        f.set_modified(SystemTime::now() - Duration::from_secs(600)).unwrap();
         assert!(follow.poll(&root, SystemTime::now(), &none).is_empty());
         f.write_all(line("event_msg", json!({ "type": "task_complete", "last_agent_message": "Built." })).as_bytes()).unwrap();
         assert_eq!(names(&follow.poll(&root, SystemTime::now(), &none)), ["Stop"]);
