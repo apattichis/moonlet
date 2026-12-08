@@ -507,18 +507,34 @@ asked() { printf ',"tool_name":"Bash","tool_input":{"command":"%s"},"permission_
 spx SessionStart ',"source":"startup"'
 spx UserPromptSubmit ',"prompt":"Tidy the spam page"'
 sleep 1
-# Codex's reviewer takes it: its review runs as a session of its own, logged for this chat, then the command runs.
+# Codex's reviewer decides this chat's requests ("Approve for me"), as its log says, each line with its time. Codex keeps
+# one reviewer for a while and hands it each request in turn, beginning some seconds after the chat asked; once allowed,
+# the command runs as long as it takes. As a chat in the Codex app did on 8 December.
+now() { date -u +%Y-%m-%dT%H:%M:%S.000Z; }
+reviewer_is() { printf '{"timestamp":"%s","type":"turn_context","payload":{"approval_policy":"on-request","approvals_reviewer":"%s"}}\n' "$(now)" "$1" >> /tmp/u/spam.jsonl; }
+printf '{"timestamp":"%s","type":"session_meta","payload":{"id":"%s","thread_source":"user"}}\n' "$(now)" "$SP" > /tmp/u/spam.jsonl
+reviewer_is auto_review
 RDIR="$HOME/.codex/sessions/$(date +%Y/%m/%d)"
 mkdir -p "$RDIR"
 RLOG="$RDIR/rollout-$(date +%Y-%m-%dT%H-%M-%S)-6b6b6b6b-1111-4222-8333-444444444444.jsonl"
-spx PermissionRequest "$(asked 'rm -rf build')"
-printf '{"type":"session_meta","payload":{"id":"6b6b6b6b-1111-4222-8333-444444444444","parent_thread_id":"%s","thread_source":"guardian_review"}}\n{"type":"event_msg","payload":{"type":"task_started"}}\n' "$SP" > "$RLOG"
-sleep 6
-printf '{"type":"event_msg","payload":{"type":"task_complete"}}\n' >> "$RLOG"
-sleep 0.5
-spx PostToolUse ',"tool_name":"Bash","tool_input":{"command":"rm -rf build"}'
+review() { printf '{"timestamp":"%s","type":"event_msg","payload":{"type":"%s"}}\n' "$(now)" "$1" >> "$RLOG"; }
+printf '{"timestamp":"%s","type":"session_meta","payload":{"id":"6b6b6b6b-1111-4222-8333-444444444444","parent_thread_id":"%s","thread_source":"guardian_review"}}\n' "$(now)" "$SP" > "$RLOG"
+review task_started; review task_complete
 sleep 3
-check "a request Codex's own reviewer decides never shows a card" "[ \$(says '5a5a5a5a codex needs-you') -eq 0 ] && [ \$(says 'cards [^;]*5a5a5a5a') -eq 0 ]"
+SENT=$(date +%s)
+spx PermissionRequest "$(asked 'rm -rf build')"
+TOOK=$(( $(date +%s) - SENT ))
+sleep 7
+review task_started
+sleep 3
+review task_complete
+sleep 10
+spx PostToolUse ',"tool_name":"Bash","tool_input":{"command":"rm -rf build"}'
+sleep 2
+echo "      the hook took ${TOOK}s; $(grep '5a5a5a5a codex' "$LOG" | grep -o 'reviewer [a-z ]*' | tr '\n' ';')"
+check "a request Codex's own reviewer decides never shows a card, nor waits on Moonlet" "[ \$(says '5a5a5a5a codex needs-you') -eq 0 ] && [ \$(says 'cards [^;]*5a5a5a5a') -eq 0 ] && [ \$(says '5a5a5a5a codex reviewer took it') -ge 1 ] && [ $TOOK -le 2 ]"
+# Back to deciding yourself: from here on its requests are yours.
+reviewer_is user
 # It goes on by itself within a second.
 spx PermissionRequest "$(asked 'npm test')"
 sleep 1
@@ -533,6 +549,15 @@ check "an agent that never asks (full access) never shows a card" "[ \$(says '5a
 spx PermissionRequest "$(asked 'deploy to production')"
 within "[ \$(says '5a5a5a5a codex needs-you') -ge 1 ] && [ \$(says 'cards [^;]*5a5a5a5a:approval') -ge 1 ]" 12
 check "a request left waiting for you still shows its card" "[ \$(says '5a5a5a5a codex needs-you') -ge 1 ] && [ \$(says 'cards [^;]*5a5a5a5a:approval') -ge 1 ]"
+spx PostToolUse ',"tool_name":"Bash","tool_input":{"command":"deploy to production"}'
+sleep 1
+# With the reviewer deciding again, one its rules keep from it (a site, say) still comes to you: no review taken up
+# in a minute, and its card comes out.
+reviewer_is auto_review
+NEEDS=$(says '5a5a5a5a codex needs-you')
+spx PermissionRequest "$(asked 'open the payments site')"
+within "[ \$(says '5a5a5a5a codex needs-you') -gt $NEEDS ]" 75
+check "a request no reviewer takes up still comes to you" "[ \$(says '5a5a5a5a codex reviewer never took it') -ge 1 ] && [ \$(says '5a5a5a5a codex needs-you') -gt $NEEDS ]"
 spx Stop ',"last_assistant_message":"Done."'
 sleep 1
 

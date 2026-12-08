@@ -2,14 +2,16 @@
 // windows). It runs the debug app in a folder of its own and reads its window over a debug port, which is built in
 // (keys-config.mjs): WebView2 ignores one given from outside when it runs as an administrator, as it does here.
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, futimesSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 
 const OUT = join(process.cwd(), "keys-out"), DIR = join(OUT, "data"), PORT = 9444;
 const EXE = join(process.cwd(), "src-tauri/target/debug/moonlet.exe");
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(DIR, { recursive: true });
-const env = { ...process.env, MOONLET_TEST_DIR: DIR, MOONLET_TEST_KEYS: "1" };
+// Codex's folder of its own too: the logs the Auto-review check writes are never a real chat's.
+const CODEX = join(OUT, "codex");
+const env = { ...process.env, MOONLET_TEST_DIR: DIR, MOONLET_TEST_KEYS: "1", CODEX_HOME: CODEX };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const press = (...a) => spawnSync("python", ["-I", ".github/press.py", ...a], { encoding: "utf8" }).stdout.trim();
 let passed = 0, failed = 0;
@@ -146,6 +148,37 @@ try {
   await sleep(1000);
   const after = await orbAt();
   check("it lands where it's let go, and stays there when the pointer moves on", Math.hypot(landed[0] - mid[0], landed[1] - mid[1]) <= 3 && after[0] === landed[0] && after[1] === landed[1], { landed, after });
+
+  // Codex's "Approve for me", with "Approve from Moonlet" on for Codex, as a chat in the Codex app went on 8 December.
+  // Codex keeps its reviewer's log open while it writes to it, so Windows keeps the modified time of its opening (three
+  // minutes ago here): Moonlet goes by the chat's own settings and the reviewer's lines. Its request is never held
+  // (Codex hands it to its reviewer only once the hook has answered), and no card comes out.
+  await js(`const p = JSON.parse(localStorage.getItem("moonlet.prefs") || "{}"); p.approve = { ...(p.approve || {}), codex: true }; localStorage.setItem("moonlet.prefs", JSON.stringify(p)); setTimeout(() => location.reload(), 50); return 1`);
+  await sleep(4000);
+  const C = "c7c7c7c7-0000-4000-8000-000000000007", stamp = () => new Date().toISOString();
+  const day = join(CODEX, "sessions", ...new Date().toLocaleDateString("en-CA").split("-"));
+  mkdirSync(day, { recursive: true });
+  const chatLog = join(OUT, "codex-chat.jsonl");
+  const line = (l) => JSON.stringify({ timestamp: stamp(), ...l }) + "\n";
+  writeFileSync(chatLog, line({ type: "session_meta", payload: { id: C, originator: "Codex Desktop", thread_source: "user" } }) + line({ type: "turn_context", payload: { approval_policy: "on-request", approvals_reviewer: "auto_review" } }));
+  const reviewer = openSync(join(day, "rollout-2026-12-08T02-27-01-d7d7d7d7-0000-4000-8000-000000000008.jsonl"), "a");
+  const review = (type) => writeSync(reviewer, line({ type: "event_msg", payload: { type } }));
+  writeSync(reviewer, line({ type: "session_meta", payload: { id: "d7d7d7d7-0000-4000-8000-000000000008", parent_thread_id: C, thread_source: "guardian_review" } }));
+  review("task_started"); review("task_complete");
+  const opened3 = (Date.now() - 180000) / 1000;
+  futimesSync(reviewer, opened3, opened3);
+  const codex = (name, more = {}) => spawnSync(EXE, ["hook", "codex"], { env, input: JSON.stringify({ hook_event_name: name, session_id: C, cwd: "C:\\tmp\\storefront", transcript_path: chatLog, ...more }), encoding: "utf8", timeout: 150000 });
+  codex("SessionStart", { source: "startup" }); codex("UserPromptSubmit", { prompt: "Tidy the cart page" });
+  await sleep(1500);
+  const t0 = Date.now();
+  codex("PermissionRequest", { tool_name: "Bash", tool_input: { command: "npm run build" }, permission_mode: "default" });
+  const waited = Date.now() - t0;
+  await sleep(7000); review("task_started"); await sleep(3000); review("task_complete"); await sleep(10000);
+  codex("PostToolUse", { tool_name: "Bash", tool_input: { command: "npm run build" } });
+  await sleep(1000);
+  const its = lines().filter((l) => l.includes("c7c7c7c7"));
+  check(`Codex's reviewer deciding: the request isn't held (${waited} ms), no card, and Moonlet says its reviewer took it`, waited < 1500 && !its.some((l) => /needs-you|:approval/.test(l)) && its.some((l) => /reviewer took it/.test(l)), its.slice(-6));
+  closeSync(reviewer);
 } catch (e) {
   failed++;
   console.log("STOPPED", e.stack ?? e);

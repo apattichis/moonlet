@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::Ordering;
 use std::thread;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -1110,8 +1110,8 @@ pub fn on_hook(app: &AppHandle, agent: Agent, event: &Value, host: Option<Host>,
             }
         }
     }
-    // A Codex chat whose requests its own reviewer has been deciding lately (read before the lock: it reads files).
-    let reviewed = agent == Agent::Codex && name == "PermissionRequest" && crate::helpers::codex_review(&codex_home().join("sessions"), id, SystemTime::now()).is_some();
+    // A Codex chat whose requests its own reviewer decides, by its log (read before the lock: it reads files).
+    let reviewed = agent == Agent::Codex && name == "PermissionRequest" && codex_log(event, id).is_some_and(|log| crate::helpers::codex_reviewer_decides(&log));
     let now = now_ms();
     let core = app.state::<Core>();
     let mut inner = core.0.lock().unwrap();
@@ -1283,8 +1283,9 @@ pub fn on_hook(app: &AppHandle, agent: Agent, event: &Value, host: Option<Host>,
             // Asking to change something is work too, whatever the answer.
             let s = inner.sessions.get_mut(id).expect("inserted above");
             s.work.acted |= crate::tasks::changes_things(event["tool_name"].as_str().unwrap_or_default());
-            // Held for an answer here when you answer here (and a hook waits for one), unless Codex reviews this chat's
-            // requests itself: then the reviewer decides first.
+            // Held for an answer here when you answer here (and a hook waits for one), unless Codex's own reviewer
+            // decides this chat's requests: then it's never held, as Codex hands it to the reviewer only once its hook
+            // has had its say.
             let approve = inner.approve.get(&agent).copied().unwrap_or(false);
             if conn.is_some() && !reviewed && answerable(event, approve, crate::ORB_SHOWN.load(Ordering::Relaxed)) {
                 inner.ticket += 1;
@@ -1302,7 +1303,10 @@ pub fn on_hook(app: &AppHandle, agent: Agent, event: &Value, host: Option<Host>,
                 inner.ticket += 1;
                 let ticket = inner.ticket;
                 inner.asks.insert(id.to_owned(), (ticket, event.clone()));
-                watch_ask(app.clone(), id.to_owned(), ticket, agent);
+                if reviewed {
+                    crate::chatlog::write(&format!("{} codex asks its reviewer", crate::chatlog::short(id)));
+                }
+                watch_ask(app.clone(), id.to_owned(), ticket, reviewed, SystemTime::now());
                 "activity"
             }
         }
@@ -1367,27 +1371,39 @@ pub fn on_hook(app: &AppHandle, agent: Agent, event: &Value, host: Option<Host>,
 /// A request held back may go on without anyone in this long (an agent continuing on its own).
 const ASK_GRACE: Duration = Duration::from_secs(2);
 
-/// Watch a request held back (`Inner::asks`): while Codex's own reviewer is deciding it, wait; once nobody else is, and
-/// it's still waiting, it's yours, and shows. Anything else from the chat in the meantime means it went on, and it
-/// never shows.
-fn watch_ask(app: AppHandle, id: String, ticket: u64, agent: Agent) {
+/// How long a request Codex's reviewer decides may go without it taking it up before it's yours: a reviewer starting
+/// anew reads the whole chat first.
+const REVIEW_WAIT: Duration = Duration::from_secs(60);
+
+/// Watch a request held back (`Inner::asks`). One that Codex's own reviewer decides (`reviewed`) is never yours: once
+/// the reviewer has taken it up, it's let go, however long the step then runs. Only if none takes it up (a request
+/// Codex puts to you after all, like a site its rules keep from the reviewer) does it show. Any other request shows
+/// if it's still waiting a moment on. Anything else from the chat in the meantime means it went on, and it never shows.
+fn watch_ask(app: AppHandle, id: String, ticket: u64, reviewed: bool, asked: SystemTime) {
     thread::spawn(move || {
-        let sessions = codex_home().join("sessions");
-        let since = Instant::now();
-        let mut ended: Option<Instant> = None;
+        let held = |app: &AppHandle| app.state::<Core>().0.lock().unwrap().asks.get(&id).is_some_and(|(t, _)| *t == ticket);
         thread::sleep(ASK_GRACE);
-        // A reviewer has five minutes at most; past that, whatever's going on, it's yours.
-        while since.elapsed() < Duration::from_secs(300) {
-            if !app.state::<Core>().0.lock().unwrap().asks.get(&id).is_some_and(|(t, _)| *t == ticket) {
-                return;
+        if reviewed {
+            let sessions = codex_home().join("sessions");
+            loop {
+                if !held(&app) {
+                    return;
+                }
+                if crate::helpers::codex_review_taken(&sessions, &id, asked) {
+                    let core = app.state::<Core>();
+                    let mut inner = core.0.lock().unwrap();
+                    if inner.asks.get(&id).is_some_and(|(t, _)| *t == ticket) {
+                        inner.asks.remove(&id);
+                        crate::chatlog::write(&format!("{} codex reviewer took it", crate::chatlog::short(&id)));
+                    }
+                    return;
+                }
+                if SystemTime::now().duration_since(asked).unwrap_or_default() >= REVIEW_WAIT {
+                    crate::chatlog::write(&format!("{} codex reviewer never took it", crate::chatlog::short(&id)));
+                    break;
+                }
+                thread::sleep(Duration::from_secs(1));
             }
-            match (agent == Agent::Codex).then(|| crate::helpers::codex_review(&sessions, &id, SystemTime::now())).flatten() {
-                Some(true) => ended = None,
-                // Its review just ended: a moment for the chat to go on.
-                Some(false) if ended.get_or_insert_with(Instant::now).elapsed() < ASK_GRACE => {}
-                _ => break,
-            }
-            thread::sleep(Duration::from_secs(1));
         }
         let core = app.state::<Core>();
         let mut inner = core.0.lock().unwrap();
@@ -1401,6 +1417,20 @@ fn watch_ask(app: AppHandle, id: String, ticket: u64, agent: Agent) {
 
 fn codex_home() -> PathBuf {
     std::env::var_os("CODEX_HOME").map_or_else(|| crate::paths::home().join(".codex"), PathBuf::from)
+}
+
+/// A Codex chat's log: where its hook says, or else the one named for it ("rollout-<time>-<id>.jsonl"), today's or
+/// yesterday's.
+fn codex_log(event: &Value, id: &str) -> Option<PathBuf> {
+    if let Some(log) = event["transcript_path"].as_str().filter(|p| !p.is_empty()) {
+        return Some(PathBuf::from(log));
+    }
+    let sessions = codex_home().join("sessions");
+    let today = chrono::Local::now().date_naive();
+    let name = format!("-{id}.jsonl");
+    [Some(today), today.pred_opt()].into_iter().flatten().find_map(|day| {
+        std::fs::read_dir(sessions.join(day.format("%Y/%m/%d").to_string())).ok()?.flatten().map(|f| f.path()).find(|p| p.to_string_lossy().ends_with(&name))
+    })
 }
 
 fn expire(app: &AppHandle, id: &str, ticket: u64) {

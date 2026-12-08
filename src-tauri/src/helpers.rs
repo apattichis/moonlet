@@ -14,6 +14,9 @@ use std::time::{Duration, SystemTime};
 
 use serde_json::Value;
 
+/// What's known of each of a few files, by path.
+type ByFile<T> = Mutex<Option<HashMap<PathBuf, T>>>;
+
 /// The helper an event comes from, or `None` for the chat's own.
 pub fn helper(event: &Value) -> Option<&str> {
     event["agent_id"].as_str().filter(|id| !id.is_empty())
@@ -87,7 +90,7 @@ pub fn in_codex_app(path: &Path) -> bool {
 
 /// Cached: a log's first lines never change.
 fn codex_log(path: &Path) -> (CodexChat, bool) {
-    static SEEN: Mutex<Option<HashMap<PathBuf, (CodexChat, bool)>>> = Mutex::new(None);
+    static SEEN: ByFile<(CodexChat, bool)> = Mutex::new(None);
     if let Some(known) = SEEN.lock().unwrap().get_or_insert_with(HashMap::new).get(path) {
         return known.clone();
     }
@@ -149,30 +152,86 @@ pub fn codex_at_work(sessions: &Path, now: SystemTime) -> HashMap<String, HashSe
     out
 }
 
-/// Codex's automatic review of a request in this chat (its reviewer runs as a session of its own, logged with the chat
-/// it reviews for): `Some(true)` while one is going on, `Some(false)` once the last has ended, `None` when there's none.
-pub fn codex_review(sessions: &Path, chat: &str, now: SystemTime) -> Option<bool> {
+/// Whether Codex's own reviewer decides this chat's requests now: "Approve for me" in the Codex app,
+/// `approvals_reviewer = "auto_review"` (`"guardian_subagent"` before Codex 0.139). Then a request never waits for
+/// you: the reviewer allows it, or denies it and the chat finds another way or stops and asks you in its own words.
+/// Its log says, at each turn and at each change of its settings; the last word counts. Read on from where it was
+/// last read, a whole line at a time.
+pub fn codex_reviewer_decides(log: &Path) -> bool {
+    static READ: ByFile<(u64, bool)> = Mutex::new(None);
+    let (mut at, mut decides) = READ.lock().unwrap().get_or_insert_with(HashMap::new).get(log).copied().unwrap_or((0, false));
+    let Ok(mut f) = std::fs::File::open(log) else { return decides };
+    if f.metadata().map_or(0, |m| m.len()) < at {
+        (at, decides) = (0, false); // written anew
+    }
+    if f.seek(SeekFrom::Start(at)).is_err() {
+        return decides;
+    }
+    let (mut pending, mut buf) = (Vec::new(), vec![0; 1 << 20]);
+    while let Ok(n @ 1..) = f.read(&mut buf) {
+        pending.extend_from_slice(&buf[..n]);
+        let Some(end) = pending.iter().rposition(|&b| b == b'\n') else { continue };
+        if let Some(said) = last_reviewer(&pending[..end]) {
+            decides = said;
+        }
+        at += end as u64 + 1;
+        pending.drain(..=end);
+    }
+    READ.lock().unwrap().get_or_insert_with(HashMap::new).insert(log.to_owned(), (at, decides));
+    decides
+}
+
+/// The last `"approvals_reviewer":"…"` in these lines: whether it names Codex's reviewer. (`"requested_approvals_reviewer"`
+/// is what was asked for, before any rule of the user's organization; the one without the prefix is what holds.)
+fn last_reviewer(lines: &[u8]) -> Option<bool> {
+    const KEY: &[u8] = b"\"approvals_reviewer\"";
+    let mut said = None;
+    let mut from = 0;
+    while let Some(i) = lines[from..].windows(KEY.len()).position(|w| w == KEY) {
+        let rest = &lines[from + i + KEY.len()..];
+        let value = rest.iter().position(|&b| b == b'"').filter(|&q| rest[..q].iter().all(|&b| b == b':' || b.is_ascii_whitespace())).and_then(|q| {
+            let v = &rest[q + 1..];
+            v.iter().position(|&b| b == b'"').map(|e| &v[..e])
+        });
+        if let Some(v) = value {
+            said = Some(v == b"auto_review" || v == b"guardian_subagent");
+        }
+        from += i + KEY.len();
+    }
+    said
+}
+
+/// Whether Codex's reviewer has taken up a request this chat made at `asked`: a review for it begun since. Codex keeps
+/// one reviewer for a while and hands it each request in turn, and it can begin some seconds after the chat asked
+/// (longer when a new reviewer has to read the chat first), so whether one is going on right now can't say.
+pub fn codex_review_taken(sessions: &Path, chat: &str, asked: SystemTime) -> bool {
+    // The hook takes a moment to arrive: a review begun just before is this one's.
+    let since = asked - Duration::from_secs(2);
     let today = chrono::Local::now().date_naive();
-    let mut seen = None;
     for day in [Some(today), today.pred_opt()].into_iter().flatten() {
         let Ok(files) = std::fs::read_dir(sessions.join(day.format("%Y/%m/%d").to_string())) else { continue };
         for file in files.flatten() {
-            let fresh = file.metadata().and_then(|m| m.modified()).is_ok_and(|at| now.duration_since(at).unwrap_or_default() < Duration::from_secs(120));
             let path = file.path();
-            if !fresh || path.extension().is_none_or(|e| e != "jsonl") {
+            if path.extension().is_none_or(|e| e != "jsonl") {
                 continue;
             }
             if let CodexChat::Reviewer { parent } = codex_chat(&path)
                 && parent == chat
+                && tail(&path).is_some_and(|t| t.lines().any(|l| l.contains("\"task_started\"") && line_time(l.as_bytes()).is_some_and(|at| at >= since)))
             {
-                if tail(&path).is_some_and(|t| codex_going(&t)) {
-                    return Some(true);
-                }
-                seen = Some(false);
+                return true;
             }
         }
     }
-    seen
+    false
+}
+
+/// The time a Codex log line was written: `{"timestamp":"2026-12-08T01:28:33.123Z",…}`.
+fn line_time(line: &[u8]) -> Option<SystemTime> {
+    let rest = line.strip_prefix(br#"{"timestamp":""#)?;
+    let end = rest.iter().position(|&b| b == b'"')?;
+    let at = chrono::DateTime::parse_from_rfc3339(std::str::from_utf8(&rest[..end]).ok()?).ok()?;
+    Some(SystemTime::from(at))
 }
 
 fn tail(path: &Path) -> Option<String> {
@@ -231,6 +290,81 @@ mod tests {
         let mut h = Helpers::default();
         events.iter().for_each(|e| h.note(e));
         h.count()
+    }
+
+    /// A folder for one test's Codex logs, today's day folder inside it.
+    fn codex_dir(name: &str) -> (PathBuf, PathBuf) {
+        let root = std::env::temp_dir().join(format!("moonlet-codex-{name}-{}", std::process::id()));
+        std::fs::remove_dir_all(&root).ok();
+        let day = root.join(chrono::Local::now().date_naive().format("%Y/%m/%d").to_string());
+        std::fs::create_dir_all(&day).unwrap();
+        (root, day)
+    }
+
+    /// A line as Codex writes it: its time first.
+    fn at_line(at: SystemTime, kind: &str, payload: &Value) -> String {
+        let time = chrono::DateTime::<chrono::Utc>::from(at).to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        format!("{}\n", json!({ "timestamp": time, "type": kind, "payload": payload }))
+    }
+
+    fn append(path: &Path, text: &str) {
+        use std::io::Write;
+        std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap().write_all(text.as_bytes()).unwrap();
+    }
+
+    #[test]
+    fn who_decides_a_codex_chats_requests_is_read_from_its_log() {
+        let (root, day) = codex_dir("decides");
+        let log = day.join("rollout-2026-12-08T02-07-27-c1.jsonl");
+        let now = SystemTime::now();
+        let settings = |reviewer: &str, requested: &str| at_line(now, "event_msg", &json!({ "type": "thread_settings_applied", "thread_settings": { "approval_policy": "on-request", "approvals_reviewer": reviewer, "requested_approvals_reviewer": requested } }));
+        append(&log, &at_line(now, "session_meta", &json!({ "id": "c1", "thread_source": "user" })));
+        append(&log, &at_line(now, "turn_context", &json!({ "approval_policy": "on-request", "approvals_reviewer": "user" })));
+        assert!(!codex_reviewer_decides(&log), "you decide");
+        // "Approve for me", as Codex 0.174 writes it.
+        append(&log, &settings("auto_review", "auto_review"));
+        assert!(codex_reviewer_decides(&log));
+        // A line still being written isn't read yet; once whole, it's the last word.
+        append(&log, r#"{"timestamp":"2026-12-08T01:40:00.000Z","type":"turn_context","payload":{"approvals_reviewer":"us"#);
+        assert!(codex_reviewer_decides(&log));
+        append(&log, "er\"}}\n");
+        assert!(!codex_reviewer_decides(&log), "switched back to you");
+        // What was asked for isn't what holds: an organization's rule can keep you deciding.
+        append(&log, &settings("user", "auto_review"));
+        assert!(!codex_reviewer_decides(&log));
+        // Its name before Codex 0.139.
+        append(&log, &at_line(now, "turn_context", &json!({ "approvals_reviewer": "guardian_subagent" })));
+        assert!(codex_reviewer_decides(&log));
+        // A log written anew, shorter: read from its start.
+        std::fs::write(&log, at_line(now, "turn_context", &json!({ "approvals_reviewer": "user" }))).unwrap();
+        assert!(!codex_reviewer_decides(&log));
+        assert!(!codex_reviewer_decides(&day.join("missing.jsonl")));
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_request_is_the_reviewers_once_it_begins_a_review_after_the_ask() {
+        // As on 2026-12-08: one reviewer kept for several requests, beginning each a few seconds after the chat asked.
+        let (root, day) = codex_dir("taken");
+        let asked = SystemTime::now() - Duration::from_secs(30);
+        let started = |at: SystemTime| at_line(at, "event_msg", &json!({ "type": "task_started" }));
+        let done = |at: SystemTime| at_line(at, "event_msg", &json!({ "type": "task_complete", "last_agent_message": "{\"outcome\":\"allow\"}" }));
+        let reviewer = day.join("rollout-2026-12-08T02-27-01-r1.jsonl");
+        append(&reviewer, &at_line(asked - Duration::from_secs(90), "session_meta", &json!({ "id": "r1", "thread_source": "guardian_review", "parent_thread_id": "c1" })));
+        append(&reviewer, &(started(asked - Duration::from_secs(90)) + &done(asked - Duration::from_secs(87))));
+        assert!(!codex_review_taken(&root, "c1", asked), "an earlier request's review");
+        // Another chat's reviewer, at work right then: not this chat's.
+        let other = day.join("rollout-2026-12-08T02-28-00-r2.jsonl");
+        append(&other, &at_line(asked, "session_meta", &json!({ "id": "r2", "thread_source": "guardian_review", "parent_thread_id": "c2" })));
+        append(&other, &started(asked + Duration::from_secs(1)));
+        assert!(!codex_review_taken(&root, "c1", asked));
+        // The kept reviewer begins on it seven seconds on: taken, before it has even decided.
+        append(&reviewer, &started(asked + Duration::from_secs(7)));
+        assert!(codex_review_taken(&root, "c1", asked));
+        // A review begun a moment before the hook arrived is this request's.
+        assert!(codex_review_taken(&root, "c1", asked + Duration::from_secs(8)));
+        assert!(!codex_review_taken(&root, "c1", asked + Duration::from_secs(10)), "a request after it");
+        std::fs::remove_dir_all(&root).ok();
     }
 
     #[test]
