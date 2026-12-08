@@ -895,6 +895,10 @@ async fn open_project(app: AppHandle, id: String) -> Result<(), String> {
         if paths::test_dir().is_some() {
             return Ok(());
         }
+        // On a Mac the link alone brings the app forward, in one go with the window it shows the chat in: the Codex app
+        // shows a linked chat in its last active main window, and bringing the app forward first raises its last used
+        // window, which can be another one (a second window, on another screen) and stay on top.
+        #[cfg(not(target_os = "macos"))]
         target.host.as_ref().map(|h| host::focus_app(h, &target.project));
         return system::open_link_in(&link, target.host.as_ref().and_then(host::app_bundle).as_deref());
     }

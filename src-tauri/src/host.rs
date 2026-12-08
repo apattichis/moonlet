@@ -469,7 +469,8 @@ pub fn focus(host: &Host, project: &str) -> bool {
 const CODEX_APP: &[&str] = &["chatgpt.exe", "codex.exe"];
 
 /// Bring the app a chat is in forward. A Codex app chat's hooks often can't see its window, so it's found by name.
-/// False when it isn't open (its link starts it).
+/// False when it isn't open (its link starts it). Not on a Mac, where the chat's link brings its app forward.
+#[cfg(not(target_os = "macos"))]
 pub fn focus_app(host: &Host, project: &str) -> bool {
     if focus(host, project) {
         return true;
