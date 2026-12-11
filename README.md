@@ -18,7 +18,7 @@ They circle it as little moons, and it taps you the moment one needs you.
 
 <br>
 
-<img src="design/campaign/x-launch.png" alt="The Moonlet panel in the corner of a desktop: one request waiting for an answer, and sessions of Claude Code, Codex and Grok Build working and finished">
+<a href="https://youtu.be/0tPvzZONwqo"><img src="design/campaign/film-cover.jpg" alt="Watch the Moonlet launch film on YouTube (1:26)"></a>
 
 </div>
 
@@ -35,6 +35,8 @@ So I built Moonlet to bring that feeling back.
 The more agents I run, the worse it gets. Three tools, ten chats, all in different windows, and I keep switching to see who's stuck, and every switch breaks my focus. So I flipped it: I don't check on them, they call me.
 
 Moonlet is a small orb in the corner of my screen. All my agents connect to it in a click, and every session becomes a little moon circling it, so one look tells me what's running, and I hear a soft chime when one finishes.
+
+<img src="design/campaign/x-launch.png" alt="The Moonlet panel in the corner of a desktop: one request waiting for an answer, and sessions of Claude Code, Codex and Grok Build working and finished">
 
 <table>
   <tr>
