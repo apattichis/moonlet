@@ -1,4 +1,4 @@
-//! Daily history, kept on this computer in `stats/days.json`.
+//! Daily history, kept on this computer in `stats/days.json`, with a copy renewed once a day beside it.
 //!
 //! Each day records, per session, the time the agent spent working, the tasks it
 //! finished and its tokens by model. Costs are not stored: they're computed from
@@ -7,6 +7,7 @@
 //! status line reports it, replaces the estimate for its session.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::Path;
 
 use chrono::{DateTime, Duration, Local, TimeZone, Timelike};
 use serde::{Deserialize, Serialize};
@@ -142,6 +143,11 @@ fn file() -> std::path::PathBuf {
     data_dir().join("stats").join("days.json")
 }
 
+/// The copy that stands in when the history can't be read.
+fn copy_of(path: &Path) -> std::path::PathBuf {
+    path.with_file_name("days.backup.json")
+}
+
 fn local(ms: u64) -> DateTime<Local> {
     Local.timestamp_millis_opt(ms as i64).single().unwrap_or_else(Local::now)
 }
@@ -152,18 +158,29 @@ pub fn date_key(t: &DateTime<Local>) -> String {
 
 impl Store {
     pub fn load() -> Self {
-        let path = file();
-        let days: Vec<Day> = match std::fs::read(&path) {
+        Self::load_from(&file())
+    }
+
+    fn load_from(path: &Path) -> Self {
+        let days: Vec<Day> = match std::fs::read(path) {
             Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|e| {
-                // Never overwrite history Moonlet can't read: keep it aside and start a new file.
+                // Never overwrite history Moonlet can't read: keep it aside and go on from the copy.
                 let aside = path.with_file_name(format!("days.unreadable-{}.json", crate::paths::now_ms()));
                 log::warn!("stats file unreadable ({e}); kept as {}", aside.display());
-                let _ = std::fs::rename(&path, &aside);
-                Vec::new()
+                let _ = std::fs::rename(path, &aside);
+                Self::read_copy(path)
             }),
-            Err(_) => Vec::new(),
+            Err(_) => Self::read_copy(path),
         };
         Store { days: days.into_iter().map(|d| (d.date.clone(), d)).collect(), dirty: false }
+    }
+
+    fn read_copy(path: &Path) -> Vec<Day> {
+        let days: Option<Vec<Day>> = std::fs::read(copy_of(path)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        if let Some(days) = &days {
+            log::warn!("history taken from its copy: {} days", days.len());
+        }
+        days.unwrap_or_default()
     }
 
     /// The history to write, if it changed since the last save. Taken under the lock and written outside it.
@@ -182,7 +199,17 @@ impl Store {
 
     /// Write a snapshot. False if it couldn't be written (the caller marks the history dirty again).
     pub fn write(bytes: &[u8]) -> bool {
-        write_atomic(&file(), bytes).map_err(|e| log::warn!("couldn't save stats: {e}")).is_ok()
+        Self::write_to(&file(), bytes)
+    }
+
+    fn write_to(path: &Path, bytes: &[u8]) -> bool {
+        let saved = write_atomic(path, bytes).map_err(|e| log::warn!("couldn't save stats: {e}")).is_ok();
+        let copy = copy_of(path);
+        let copied = std::fs::metadata(&copy).and_then(|m| m.modified()).is_ok_and(|t| date_key(&t.into()) == date_key(&Local::now()));
+        if saved && !copied {
+            let _ = write_atomic(&copy, bytes).map_err(|e| log::warn!("couldn't copy stats: {e}"));
+        }
+        saved
     }
 
     pub fn mark_dirty(&mut self) {
@@ -190,8 +217,12 @@ impl Store {
     }
 
     pub fn save(&mut self) {
+        self.save_to(&file());
+    }
+
+    fn save_to(&mut self, path: &Path) {
         if let Some(bytes) = self.snapshot()
-            && !Self::write(&bytes)
+            && !Self::write_to(path, &bytes)
         {
             self.dirty = true;
         }
@@ -379,8 +410,87 @@ impl Store {
 
     /// Forget all history (Settings > Reset stats).
     pub fn reset(&mut self) {
+        self.reset_at(&file());
+    }
+
+    fn reset_at(&mut self, path: &Path) {
         self.days.clear();
         self.dirty = true;
-        self.save();
+        let _ = std::fs::remove_file(copy_of(path));
+        self.save_to(path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn history(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("moonlet-stats-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir.join("days.json")
+    }
+
+    fn worked(store: &mut Store, id: &str, hours: u64) {
+        let noon = Local.with_ymd_and_hms(2026, 12, 24, 12, 0, 0).unwrap().timestamp_millis() as u64;
+        store.add_work(id, "claude", "moonlet", noon, noon + hours * 3_600_000);
+    }
+
+    fn chats(store: &Store) -> Vec<String> {
+        store.days.values().flat_map(|d| d.sessions.keys().cloned()).collect()
+    }
+
+    /// 24 December 2026: Windows crashed just after a save, and the file came back full of zeros.
+    #[test]
+    fn a_history_a_crash_left_unreadable_comes_back_from_its_copy() {
+        let path = history("crash");
+        let mut store = Store::load_from(&path);
+        worked(&mut store, "a", 1);
+        store.save_to(&path);
+        let size = std::fs::metadata(&path).unwrap().len() as usize;
+        for broken in [vec![0; size], Vec::new()] {
+            std::fs::write(&path, broken).unwrap();
+            let mut back = Store::load_from(&path);
+            assert_eq!(chats(&back), ["a"]);
+            // It is saved again with the next change, and the unreadable file is still there to look at.
+            worked(&mut back, "a", 1);
+            back.save_to(&path);
+            assert_eq!(chats(&Store::load_from(&path)), ["a"]);
+        }
+        let kept = std::fs::read_dir(path.parent().unwrap()).unwrap().flatten();
+        assert!(kept.filter(|f| f.file_name().to_string_lossy().starts_with("days.unreadable-")).count() >= 1);
+        // A file that can't be read at all is no reason to start over either.
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(chats(&Store::load_from(&path)), ["a"]);
+    }
+
+    #[test]
+    fn the_copy_is_renewed_once_a_day() {
+        let path = history("daily");
+        let mut store = Store::load_from(&path);
+        worked(&mut store, "a", 1);
+        store.save_to(&path);
+        worked(&mut store, "b", 1);
+        store.save_to(&path);
+        let copied = || chats(&Store::load_from(&copy_of(&path)));
+        assert_eq!(copied(), ["a"], "not at every save");
+        let yesterday = std::time::SystemTime::now() - std::time::Duration::from_secs(86_400);
+        std::fs::File::options().write(true).open(copy_of(&path)).unwrap().set_modified(yesterday).unwrap();
+        worked(&mut store, "c", 1);
+        store.save_to(&path);
+        assert_eq!(copied(), ["a", "b", "c"]);
+    }
+
+    #[test]
+    fn a_reset_forgets_the_copy_too() {
+        let path = history("reset");
+        let mut store = Store::load_from(&path);
+        worked(&mut store, "a", 1);
+        store.save_to(&path);
+        store.reset_at(&path);
+        assert!(chats(&Store::load_from(&copy_of(&path))).is_empty());
+        std::fs::write(&path, [0; 64]).unwrap();
+        assert!(chats(&Store::load_from(&path)).is_empty());
     }
 }
