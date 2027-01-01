@@ -2,13 +2,15 @@
 //!
 //! Moonlet's own history starts the day it's installed, so the year comes from what the agents themselves keep on
 //! this computer, back to whatever is still there: Claude Code's chat logs, prompt history and stats file, and Codex's
-//! session logs. Moonlet's history adds what only it measures: Grok Build, agents at once, approvals.
+//! session logs, packed or not. Moonlet's history adds what only it measures: Grok Build, agents at once, approvals.
 //!
 //! It only reads. Nothing here writes the history (stats.rs), so streaks and medals never move. What each log held is
 //! kept in `stats/wrapped-scan.json` by the log's size and time, so a second look reads only the logs that changed
 //! (they can run to gigabytes). Prompt text is counted and dropped; only the counts are kept.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::fs::File;
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
@@ -32,7 +34,7 @@ const TURN_MS: u64 = 2 * 60_000;
 const MAX_ESTIMATE_MS: u64 = 16 * 3_600_000;
 /// Only the start of a log line is looked at to decide whether it's worth reading.
 const HEAD: usize = 400;
-const CACHE_VERSION: u32 = 7;
+const CACHE_VERSION: u32 = 8;
 /// How Codex's totals split by kind, for a chat whose log is gone (measured on Codex 0.17x logs): almost all of it is
 /// the conversation read again from cache. Used only when no log on this computer says better.
 const CODEX_SPLIT: [f64; 3] = [0.022, 0.974, 0.004];
@@ -200,6 +202,8 @@ struct FilePart {
     longest: Option<Longest>,
     /// Codex: the chat's id, so its database row and its log are one chat.
     thread: String,
+    /// Codex: a helper's or a reviewer's. Its time is inside its chat's, and its prompts are Codex's.
+    helper: bool,
     /// From the Claude desktop app's agent sessions, which Claude Code's prompt history and stats don't include.
     desktop: bool,
 }
@@ -303,6 +307,44 @@ fn jsonl_under(dir: &Path, since: u64, out: &mut Vec<(PathBuf, u64, u64)>) {
             out.push((path, meta.len(), mtime_ms(&meta)));
         }
     }
+}
+
+/// Codex's logs changed since `since`: as it writes them, and packed once it's done with them (`.jsonl.zst`). One that's
+/// there both ways (it's being packed) is read as it was written.
+fn codex_logs(dir: &Path, since: u64, out: &mut Vec<(PathBuf, u64, u64)>) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for e in entries.flatten() {
+        let Ok(meta) = e.metadata() else { continue };
+        let path = e.path();
+        if meta.is_dir() {
+            codex_logs(&path, since, out);
+            continue;
+        }
+        let name = path.to_string_lossy();
+        let plain = name.strip_suffix(".zst");
+        if plain.unwrap_or(&name).ends_with(".jsonl") && mtime_ms(&meta) >= since && plain.is_none_or(|p| !Path::new(p).exists()) {
+            out.push((path, meta.len(), mtime_ms(&meta)));
+        }
+    }
+}
+
+/// A Codex log, a line at a time: unpacked they can run to hundreds of megabytes.
+fn open_codex_log(path: &Path) -> std::io::Result<Box<dyn BufRead>> {
+    let file = File::open(path)?;
+    Ok(if path.extension().is_some_and(|x| x == "zst") {
+        Box::new(BufReader::with_capacity(1 << 18, zstd::Decoder::new(file)?))
+    } else {
+        Box::new(BufReader::with_capacity(1 << 18, file))
+    })
+}
+
+/// A long chat's later parts have logs and ids of their own, and the log's name says whose they are:
+/// `rollout-<time>-<chat>_<part>.jsonl`. Returns (part, chat).
+fn part_of(log: &Path) -> Option<(String, String)> {
+    let name = log.file_name()?.to_str()?;
+    let (chat, part) = name.split_once('.')?.0.split_once('_')?;
+    let chat = chat.get(chat.len().checked_sub(36)?..)?;
+    (part.len() == 36).then(|| (part.to_owned(), chat.to_owned()))
 }
 
 /// A folder made for a test or a tool's own chat: its tokens count, its prompts and its name don't.
@@ -668,12 +710,18 @@ fn scan_claude(path: &Path, seen: &HashSet<u64>, names: &mut Names, year: i32) -
 /// One Codex session log. Codex says how long each turn took (`duration_ms`), so its time is exact.
 fn scan_codex(path: &Path, names: &mut Names, year: i32) -> FilePart {
     let mut part = FilePart::default();
-    let Ok(bytes) = std::fs::read(path) else { return part };
+    let Ok(mut log) = open_codex_log(path) else { return part };
     let mut reader = Reader::new(Agent::Codex, path, true);
     let (mut project, mut temp) = (None::<String>, false);
     // Older versions log what you typed as an event; newer ones only as the conversation's own message.
     let (mut events, mut items) = (Vec::new(), Vec::new());
-    for line in bytes.split(|&b| b == b'\n') {
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        // A damaged log counts up to where it can be read.
+        if log.read_until(b'\n', &mut line).unwrap_or(0) == 0 {
+            break;
+        }
         if line.len() < 24 {
             continue;
         }
@@ -689,7 +737,7 @@ fn scan_codex(path: &Path, names: &mut Names, year: i32) -> FilePart {
         if !wanted {
             continue;
         }
-        let Ok(entry) = serde_json::from_slice::<Value>(line) else { continue };
+        let Ok(entry) = serde_json::from_slice::<Value>(&line) else { continue };
         let Some(at) = entry["timestamp"].as_str().and_then(parse_ts) else { continue };
         let payload = &entry["payload"];
         if entry["type"] == "session_meta"
@@ -697,6 +745,7 @@ fn scan_codex(path: &Path, names: &mut Names, year: i32) -> FilePart {
             && part.thread.is_empty()
         {
             part.thread = id.to_owned();
+            part.helper = payload["source"].get("subagent").is_some();
         }
         if matches!(entry["type"].as_str(), Some("session_meta" | "turn_context"))
             && let Some(cwd) = payload["cwd"].as_str()
@@ -879,7 +928,8 @@ fn as_ms(v: i64) -> u64 {
 
 /// Reads Codex's database, or keeps `cached` when nothing changed. Every query checks its columns first: a newer
 /// Codex that renames one leaves that part out instead of failing the year.
-fn read_codex_db(root: &Path, names: &mut Names, year: i32, jan1: u64, cached: Option<CodexDb>) -> CodexDb {
+/// `parts` names the chat each later part of a long one belongs to (`part_of`).
+fn read_codex_db(root: &Path, parts: &HashMap<String, String>, names: &mut Names, year: i32, jan1: u64, cached: Option<CodexDb>) -> CodexDb {
     let state = newest_db(root, "state");
     let history = newest_db(root, "thread_history");
     let both: Vec<&Path> = [state.as_deref(), history.as_deref()].into_iter().flatten().collect();
@@ -924,6 +974,7 @@ fn read_codex_db(root: &Path, names: &mut Names, year: i32, jan1: u64, cached: O
         }
     }
     out.first = out.threads.iter().map(|t| t.created).filter(|c| *c > 0).min().map(date_of);
+    let chat = |thread: String| parts.get(&thread).cloned().unwrap_or(thread);
     let not_yours: HashSet<String> = out.threads.iter().filter(|t| t.helper || t.scripted).map(|t| t.id.clone()).collect();
     if let Some(c) = history.as_deref().and_then(open_db) {
         // A turn whose start wasn't recorded (about one in seven) starts when it ended less how long it took, or at its
@@ -949,7 +1000,7 @@ fn read_codex_db(root: &Path, names: &mut Names, year: i32, jan1: u64, cached: O
                 let ms = ms.unwrap_or(0).max(0) as u64;
                 let Some(start) = started.map(as_ms).or_else(|| completed.map(|c| as_ms(c).saturating_sub(ms))).or_else(|| first.map(as_ms)) else { continue };
                 if start + 86_400_000 >= jan1 && seen.insert((start, ms)) {
-                    out.turns.push(DbTurn { thread, start, ms });
+                    out.turns.push(DbTurn { thread: chat(thread), start, ms });
                 }
             }
         }
@@ -965,7 +1016,7 @@ fn read_codex_db(root: &Path, names: &mut Names, year: i32, jan1: u64, cached: O
                 if item.is_some_and(|i| !seen.insert(i)) {
                     continue;
                 }
-                let at = as_ms(at);
+                let (at, thread) = (as_ms(at), chat(thread));
                 if at < jan1 || not_yours.contains(&thread) {
                     continue;
                 }
@@ -1037,9 +1088,16 @@ pub fn read_logs(roots: &Roots, year: i32) -> Logs {
         let mut parts = Vec::new();
         for (path, size, mtime) in files {
             let key = path.to_string_lossy().into_owned();
-            let part = match cache.files.remove(&key) {
-                Some(p) if p.size == size && p.mtime == mtime => p,
-                _ => {
+            let known = cache.files.remove(&key).filter(|p| p.size == size && p.mtime == mtime);
+            // Packing a log changes its name and size, not its time or what's in it.
+            let known = known.or_else(|| {
+                let mut p = cache.files.remove(key.strip_suffix(".zst")?).filter(|p| p.mtime.abs_diff(mtime) < 2)?;
+                (p.size, p.mtime, changed) = (size, mtime, true);
+                Some(p)
+            });
+            let part = match known {
+                Some(p) => p,
+                None => {
                     changed = true;
                     let mut p = if agent == Agent::Claude { scan_claude(&path, &seen, names, year) } else { scan_codex(&path, names, year) };
                     p.size = size;
@@ -1063,11 +1121,12 @@ pub fn read_logs(roots: &Roots, year: i32) -> Logs {
     claude_files.extend(desktop_sessions(&roots.desktop, jan1));
     let claude = take(claude_files, Agent::Claude, &mut names);
     let mut codex_files = Vec::new();
-    jsonl_under(&roots.codex.join("sessions"), jan1, &mut codex_files);
-    jsonl_under(&roots.codex.join("archived_sessions"), jan1, &mut codex_files);
+    codex_logs(&roots.codex.join("sessions"), jan1, &mut codex_files);
+    codex_logs(&roots.codex.join("archived_sessions"), jan1, &mut codex_files);
+    let codex_parts = codex_files.iter().filter_map(|(p, ..)| part_of(p)).collect();
     let codex = take(codex_files, Agent::Codex, &mut names);
     let cached_db = cache.codex_db.take();
-    let codex_db = read_codex_db(&roots.codex, &mut names, year, jan1, cached_db.clone());
+    let codex_db = read_codex_db(&roots.codex, &codex_parts, &mut names, year, jan1, cached_db.clone());
     changed |= cached_db.is_none_or(|c| c.key != codex_db.key);
 
     // A log that's gone is dropped from the cache too.
@@ -1154,12 +1213,12 @@ pub fn build(logs: &Logs, summaries: &[DaySummary], prices: &Prices, to: &str) -
         }
     };
     // A Codex chat in its database has its time and prompts counted from there; its log, while it's still here, gives
-    // only its tokens (split by kind, which the database doesn't keep).
+    // only its tokens (split by kind, which the database doesn't keep). So does a helper's log.
     let db = &logs.codex_db;
     let in_db: HashSet<&str> = db.turns.iter().map(|t| t.thread.as_str()).chain(db.prompts.iter().map(|p| p.thread.as_str())).collect();
     for (agent, parts, kind) in [("claude", &logs.claude, "chats"), ("codex", &logs.codex, "sessions")] {
         for p in parts.iter() {
-            let tokens_only = agent == "codex" && in_db.contains(p.thread.as_str());
+            let tokens_only = agent == "codex" && (p.helper || in_db.contains(p.thread.as_str()));
             merge_days(&mut grid, agent, &p.days, &from, to, tokens_only);
             if !tokens_only {
                 words.add(&p.words);
@@ -1822,6 +1881,98 @@ mod tests {
         // Nothing changed: the database isn't read again and the year is the same.
         let again = build(&read_logs(&r, 2026), &[], &Prices::load(), "2026-12-31");
         assert_eq!(again.days.iter().find(|d| d.date == "2026-03-05").unwrap().output["codex"], 6_200);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// What Codex asks its helpers isn't what you typed, and their time is inside their chat's.
+    #[test]
+    fn a_codex_helpers_log_gives_only_its_tokens() {
+        let base = dir("codexhelper");
+        let r = roots(&base);
+        let ev = |ts: &str, kind: &str, payload: Value| json!({ "timestamp": ts, "type": kind, "payload": payload }).to_string();
+        let log = |id: &str, source: Value, output: u64| {
+            let lines = [
+                ev(&at(5, 9, 0, 0), "session_meta", json!({ "id": id, "cwd": "/home/x/mobile-app", "source": source })),
+                ev(&at(5, 9, 0, 1), "turn_context", json!({ "cwd": "/home/x/mobile-app", "model": "gpt-5.5-codex" })),
+                ev(&at(5, 9, 0, 2), "event_msg", json!({ "type": "user_message", "message": "please ship it" })),
+                ev(&at(5, 9, 4, 0), "event_msg", json!({ "type": "token_count", "info": { "total_token_usage": { "input_tokens": 1000, "cached_input_tokens": 400, "output_tokens": output } } })),
+                ev(&at(5, 9, 5, 0), "event_msg", json!({ "type": "task_complete", "duration_ms": 300_000 })),
+            ];
+            write(&r.codex.join("sessions").join("2026").join("03").join("05").join(format!("rollout-{id}.jsonl")), &lines);
+        };
+        log("yours", json!("vscode"), 200);
+        log("helper", json!({ "subagent": { "thread_spawn": { "parent_thread_id": "yours" } } }), 30);
+        log("reviewer", json!({ "subagent": { "other": "guardian" } }), 4);
+        let year = build(&read_logs(&r, 2026), &[], &Prices::load(), "2026-12-31");
+        let day = &year.days[0];
+        assert_eq!((day.ms["codex"], day.prompts["codex"], day.output["codex"]), (300_000, 1, 234));
+        assert_eq!(year.words.please, 1);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Codex packs a log it's done with and keeps its time of change.
+    fn pack(log: &Path) -> PathBuf {
+        let packed = PathBuf::from(format!("{}.zst", log.display()));
+        std::fs::write(&packed, zstd::encode_all(std::fs::File::open(log).unwrap(), 3).unwrap()).unwrap();
+        let changed = std::fs::metadata(log).unwrap().modified().unwrap();
+        std::fs::File::options().write(true).open(&packed).unwrap().set_modified(changed).unwrap();
+        std::fs::remove_file(log).unwrap();
+        packed
+    }
+
+    /// A chat Codex split in two: its first log, the one its second part has, and the turns and totals in the database.
+    #[test]
+    fn packed_codex_logs_count_like_the_others() {
+        let base = dir("codexzst");
+        let r = roots(&base);
+        let day = r.codex.join("sessions").join("2026").join("03").join("05");
+        let (chat, part) = ("0190aaaa-0000-7000-8000-000000000001", "0190aaaa-0000-7000-8000-000000000002");
+        let ev = |ts: &str, kind: &str, payload: Value| json!({ "timestamp": ts, "type": kind, "payload": payload }).to_string();
+        let log = |h: u32, output: u64| {
+            [
+                ev(&at(5, h, 0, 0), "session_meta", json!({ "id": chat, "cwd": "/home/x/mobile-app" })),
+                ev(&at(5, h, 0, 1), "turn_context", json!({ "cwd": "/home/x/mobile-app", "model": "gpt-5.5-codex" })),
+                ev(&at(5, h, 1, 0), "event_msg", json!({ "type": "token_count", "info": { "total_token_usage": { "input_tokens": 1000, "cached_input_tokens": 400, "output_tokens": output } } })),
+            ]
+        };
+        let first = day.join(format!("rollout-2026-03-05T09-00-00-{chat}.jsonl"));
+        let second = day.join(format!("rollout-2026-03-05T14-00-00-{chat}_{part}.jsonl"));
+        write(&first, &log(9, 200));
+        write(&second, &log(14, 30));
+        let state = rusqlite::Connection::open(r.codex.join("state_5.sqlite")).unwrap();
+        state.execute_batch("create table threads (id text, created_at integer, cwd text, source text, tokens_used integer, model text, agent_role text);").unwrap();
+        let secs = |h: u32| (parse_ts(&at(5, h, 0, 0)).unwrap() / 1000) as i64;
+        state.execute("insert into threads values (?1, ?2, '/home/x/mobile-app', 'vscode', 5000000, 'gpt-5.5-codex', NULL)", rusqlite::params![chat, secs(9)]).unwrap();
+        drop(state);
+        let hist = rusqlite::Connection::open(r.codex.join("thread_history_1.sqlite")).unwrap();
+        hist.execute_batch("create table thread_turns (thread_id text, turn_id text, started_at integer, duration_ms integer);").unwrap();
+        for (id, h) in [(chat, 9), (part, 14)] {
+            hist.execute("insert into thread_turns values (?1, ?1, ?2, 600000)", rusqlite::params![id, secs(h)]).unwrap();
+        }
+        drop(hist);
+
+        let output = || build(&read_logs(&r, 2026), &[], &Prices::load(), "2026-12-31").days[0].output["codex"];
+        // Codex packs the first before Moonlet ever looked.
+        let packed = pack(&first);
+        assert_eq!(output(), 230);
+        // While it packs one, both are there: it counts once.
+        write(&first, &log(9, 200));
+        assert_eq!(output(), 230);
+        std::fs::remove_file(&first).unwrap();
+        // One already read isn't read again once it's packed: what's in it now would say otherwise.
+        let known = pack(&second);
+        let changed = std::fs::metadata(&known).unwrap().modified().unwrap();
+        std::fs::write(&known, b"not a log").unwrap();
+        std::fs::File::options().write(true).open(&known).unwrap().set_modified(changed).unwrap();
+        assert_eq!(output(), 230);
+        // A damaged one is left out, not the year.
+        std::fs::write(&packed, &std::fs::read(&packed).unwrap()[..20]).unwrap();
+        assert_eq!(output(), 30);
+
+        // The second part's turns are the chat's: its time has the chat's project.
+        let year = build(&read_logs(&r, 2026), &[], &Prices::load(), "2026-12-31");
+        assert_eq!(year.days[0].ms["codex"], 1_200_000);
+        assert_eq!(year.projects.iter().find(|p| p.name == "mobile-app").map(|p| p.ms), Some(1_200_000));
         let _ = std::fs::remove_dir_all(&base);
     }
 
