@@ -1,7 +1,7 @@
 //! Where Moonlet keeps its files. The app and the hook command (which never
 //! starts the app) must agree, so this doesn't go through Tauri.
 
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 /// Moonlet's own folder: this computer's local app data (not the roaming profile, which can sync to
@@ -23,7 +23,8 @@ pub fn home() -> PathBuf {
     dirs::home_dir().unwrap_or_default()
 }
 
-/// Write so a reader never sees half a file: write a sibling, then rename it over. On Windows a
+/// Write so a reader never sees half a file: write a sibling, then rename it over. Its contents reach the
+/// disk before the rename does, or a crash of the computer leaves the new name on a file of zeros. On Windows a
 /// program watching the file (Cursor reloads its hooks.json the moment it changes) can hold it for
 /// a moment, and the rename is refused; it's tried again for up to about a second.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
@@ -34,7 +35,10 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
         std::fs::create_dir_all(dir)?;
     }
     let tmp = path.with_extension("moonlet-tmp");
-    std::fs::write(&tmp, bytes)?;
+    let mut file = std::fs::File::create(&tmp)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    drop(file); // Windows won't rename a file that's still open
     let mut tries = 0;
     loop {
         match std::fs::rename(&tmp, path) {
